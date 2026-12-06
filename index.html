@@ -35,6 +35,17 @@
      --c : 모서리 글자·버튼 배율 (모바일에서 너무 작아지지 않게 최소 0.6) */
   :root { --s: 1; --m: 1; }
 
+  /* ───────── 아이폰 노치·다이내믹 아일랜드·홈 막대 피하기 (safe area) ─────────
+     viewport-fit=cover라 화면이 기기 끝까지 그려짐 → 가로로 눕히면 카메라 자리(검은 부분)가 한쪽 옆에,
+     홈 막대가 아래에 옴. 그 두께(env)만큼 안쪽에 배치하되, 좌우·위아래를 같은 값(큰 쪽)으로 비워서
+     내용이 화면 한가운데에 오게 함 (한쪽만 비우면 반대쪽으로 쏠려 보임). 노치 없는 기기는 0 */
+  :root {
+    --sx: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --sy: max(env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px));
+  }
+  .safe-probe { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none;
+    padding: var(--sy) 0 0 var(--sx); }
+
   /* ═════════ 1·2) 시작 화면 · 대기 화면 ═════════ */
   .screen {
     --c: max(0.6, var(--s));
@@ -52,10 +63,11 @@
   }
   .stage > * { position: absolute; }
   .corner { position: absolute; font-size: calc(20px * var(--c)); line-height: normal; }
-  .corner.tl { left: var(--edge); top: var(--edge); }
-  .corner.tr { right: var(--edge); top: var(--edge); text-align: right; }
-  .corner.bl { left: var(--edge); bottom: var(--edge); }
-  .corner.br { right: var(--edge); bottom: var(--edge); text-align: right; font-size: calc(18px * var(--c)); pointer-events: none; }
+  .screen { --ex: calc(var(--edge) + var(--sx)); --ey: calc(var(--edge) + var(--sy)); }   /* 모서리·양옆 글자 = 여백 + 노치 두께 */
+  .corner.tl { left: var(--ex, var(--edge)); top: var(--ey, var(--edge)); }
+  .corner.tr { right: var(--ex, var(--edge)); top: var(--ey, var(--edge)); text-align: right; }
+  .corner.bl { left: var(--ex, var(--edge)); bottom: var(--ey, var(--edge)); }
+  .corner.br { right: var(--ex, var(--edge)); bottom: var(--ey, var(--edge)); text-align: right; font-size: calc(18px * var(--c)); pointer-events: none; }
 
   /* 글자 바깥쪽 외곽선 (Figma 기준 바깥으로 약 10px). --sw는 선 전체 두께(바깥 두께의 2배)
      외곽선을 뒤 레이어(::before)에 따로 그려서, 붙어 있는 글자(EN)의 외곽선이 서로 합쳐지게 함 */
@@ -113,8 +125,8 @@
     position: absolute; top: calc(50% - 7px * var(--s)); transform: translateY(-50%);
     font-weight: 500; font-size: calc(48px * var(--c)); letter-spacing: -0.02em; line-height: normal;
   }
-  .side-word.left { left: var(--edge); }
-  .side-word.right { right: var(--edge); }
+  .side-word.left { left: var(--ex); }
+  .side-word.right { right: var(--ex); }
 
   /* ─── 대기 화면 = 조판 → 인쇄 (역상에서 정상으로) ───
      컨셉: 화면에 처음 놓이는 것은 '글자'가 아니라 '금속활자'다. 작업 화면 활자덱과 같은 몸체
@@ -234,7 +246,7 @@
   .corner.lang-seg button { height: calc(34px * var(--c)); padding: 0; font-size: calc(14px * var(--c)); }
 
   @media (max-width: 760px) {
-    .side-word { top: auto; bottom: var(--edge); transform: none; }
+    .side-word { top: auto; bottom: var(--ey); transform: none; }
   }
 
   /* ═════════ 3) 작업 화면 (Figma '메인 화면') ═════════
@@ -243,7 +255,7 @@
   #app {
     --c: max(0.6, var(--m));
     --edge: calc(50px * var(--m));
-    position: fixed; inset: 0;
+    position: fixed; inset: var(--sy) var(--sx);     /* 노치·홈 막대 안쪽 (보통 기기는 0) */
     display: grid;
     padding: calc(50px * var(--m));
     /* 단: 활자덱 2단(252) | 20 | 활자 설정 1단(116) | 20 | 종이 7단(932)
@@ -1027,8 +1039,17 @@ function isMobileLandscape() {
   const w = window.innerWidth, h = window.innerHeight;
   return matchMedia('(pointer: coarse)').matches && w > h && h < 600;
 }
+/* 노치·홈 막대를 뺀 쓸 수 있는 크기 (CSS의 --sx·--sy를 숫자로 읽음) */
+const safeProbe = document.createElement('div');
+safeProbe.className = 'safe-probe';
+document.body.appendChild(safeProbe);
+function safeInsets() {
+  const cs = getComputedStyle(safeProbe);
+  return { x: parseFloat(cs.paddingLeft) || 0, y: parseFloat(cs.paddingTop) || 0 };
+}
 function fitStage() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const sa = safeInsets();
+  const w = window.innerWidth - sa.x * 2, h = window.innerHeight - sa.y * 2;
   const desk = Math.min(w / 1440, h / 900);
   const s = w <= 760 ? Math.min(w / 600, h / 900) : desk;    // 시작·대기 화면 배율 (그대로)
   const mobile = isMobileLandscape();
@@ -2488,12 +2509,16 @@ function toast(msg) {
 
 function layoutAll() { layoutSheet(); renderDeck(); updatePreview(); }
 let resizeTimer;
-window.addEventListener('resize', () => {
+function onResize() {
   fitStage();
   layoutSheet();
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => { renderDeck(); updatePreview(); }, 120);
-});
+}
+window.addEventListener('resize', onResize);
+/* 아이폰 사파리는 돌린 직후 화면 크기·노치 위치(safe area)를 늦게 알려 줌 → 돌린 뒤 조금 있다가 한 번 더 맞춤 */
+window.addEventListener('orientationchange', () => { setTimeout(onResize, 250); setTimeout(onResize, 600); });
+if (window.visualViewport) visualViewport.addEventListener('resize', onResize);
 
 paper.width = state.W; paper.height = state.H;
 setLang('ko');
