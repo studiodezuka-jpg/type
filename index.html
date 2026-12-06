@@ -1,0 +1,2504 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>type</title>
+<meta name="description" content="A/D-01-type — 디지털 폰트를 한 벌의 금속활자로 바꾸어 화면 속 종이에 한 자씩 찍어 보는 웹 작업">
+<meta property="og:title" content="type — A/D-01">
+<meta property="og:description" content="디지털 폰트를 한 벌의 금속활자로 바꾸어, 화면 속 종이 위에 한 자씩 찍어 보는 웹 작업">
+<meta name="theme-color" content="#ffffff">
+<!-- 탭·홈 화면 아이콘: 대기 화면 영어 칸과 같은 음각 활자 (검정 면 + 흰 t, Pretendard 700)
+     PNG로 둠: 아이폰 사파리·카카오톡 등 앱 안 브라우저는 SVG 아이콘을 못 읽어서 다른 아이콘을 띄움.
+     favicon.ico는 아이콘 링크를 보지 않고 사이트 맨 위 주소(/favicon.ico)를 바로 찾는 앱을 위해 둠 -->
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<script async src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    height: 100dvh; overflow: hidden;           /* 페이지 스크롤 없음 */
+    font-family: "Pretendard", system-ui, sans-serif;   /* 한글·영문 모두 Pretendard */
+    color: #000; background: #fff;
+    user-select: none; -webkit-user-select: none;
+  }
+  button, input, select { font: inherit; color: inherit; }
+
+  /* ───────── 공통 배율 (Figma 1440×900 프레임 기준) ─────────
+     --s : 시작·대기 화면 무대 배율 (모바일은 가운데 내용 기준으로 더 큼)
+     --m : 작업 화면 배율 = min(화면폭/1440, 화면높이/900)
+     --c : 모서리 글자·버튼 배율 (모바일에서 너무 작아지지 않게 최소 0.6) */
+  :root { --s: 1; --m: 1; }
+
+  /* ═════════ 1·2) 시작 화면 · 대기 화면 ═════════ */
+  .screen {
+    --c: max(0.6, var(--s));
+    --edge: calc(50px * var(--c));
+    position: fixed; inset: 0; z-index: 300;
+    background: #fff; overflow: hidden;
+    transition: opacity .4s ease;
+  }
+  .screen[hidden] { display: none; }
+  .screen.fade-out { opacity: 0; pointer-events: none; }
+  .stage {
+    position: absolute; left: 50%; top: 50%;
+    width: 1440px; height: 900px;
+    transform: translate(-50%, -50%) scale(var(--s));
+  }
+  .stage > * { position: absolute; }
+  .corner { position: absolute; font-size: calc(20px * var(--c)); line-height: normal; }
+  .corner.tl { left: var(--edge); top: var(--edge); }
+  .corner.tr { right: var(--edge); top: var(--edge); text-align: right; }
+  .corner.bl { left: var(--edge); bottom: var(--edge); }
+  .corner.br { right: var(--edge); bottom: var(--edge); text-align: right; font-size: calc(18px * var(--c)); pointer-events: none; }
+
+  /* 글자 바깥쪽 외곽선 (Figma 기준 바깥으로 약 10px). --sw는 선 전체 두께(바깥 두께의 2배)
+     외곽선을 뒤 레이어(::before)에 따로 그려서, 붙어 있는 글자(EN)의 외곽선이 서로 합쳐지게 함 */
+  .outlined { isolation: isolate; }
+  /* 외곽선 색 (지금은 최초 화면 EN 버튼이 인쇄 자국으로 바뀌기 전 잠깐만 씀) */
+  @property --stroke { syntax: '<color>'; inherits: true; initial-value: #000; }
+  .outlined::before {
+    content: attr(data-t);
+    position: absolute; inset: 0; z-index: -1;
+    color: var(--stroke);
+    -webkit-text-stroke: var(--sw, .144em) var(--stroke);
+  }
+
+  /* 언어별로만 보이는 요소 */
+  html[lang="ko"] .en-only, html[lang="en"] .ko-only { display: none !important; }
+
+  /* ───────── 그리드 (1440×900 기준, 모든 화면 공통) ─────────
+     여백 50 / 단 116 × 10 / 사이 20  →  50 + 116×10 + 20×9 = 1390 (오른쪽 여백선과 딱 맞음)
+     단 시작 x: 50 186 322 458 594 730 866 1002 1138 1274
+     가로선: 위 여백 50 · 아래 여백 850 · 가운데 450 */
+
+  /* 최초 접속 화면 — 언어 선택
+     제목은 위 여백선(50), 안내 문구는 아래 여백선(850)에 붙이고, 두 버튼(2단씩)은 화면 가운데(450)에 */
+  .lang-title {
+    left: 458px; top: 50px; width: 512px;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 64px; line-height: 64px;
+  }
+  .lang-sub {
+    left: 470px; top: 722px; width: 512px; text-align: right;   /* 오른쪽 끝 982 = 7단 끝, 아랫선 850 */
+    font-weight: 500; font-size: 64px; line-height: 64px;
+  }
+  .lang-btn {
+    top: 324px; padding: 0; border: 0; background: none;          /* 324 + 252/2 = 450 */
+    cursor: pointer; font: inherit; color: inherit;
+  }
+  .lang-btn:focus-visible { outline: 4px solid #888; outline-offset: 6px; }
+  .lang-btn.en { left: 458px; width: 252px; height: 252px; background: #000; }
+  .lang-btn.en span {
+    position: absolute; left: 0; top: 46.42px; width: 100%;
+    text-align: center; font-weight: 800; font-size: 132.632px; line-height: normal;
+    color: #000; --stroke: #fff;
+    --sw: 20.5px;   /* E의 가로획 사이가 하얗게 꽉 차도록 살짝 두껍게 */
+  }
+  .lang-btn.ko {
+    left: 730px; width: 252.261px; height: 252.261px;
+    border: 10px solid #000; background: #fff; box-sizing: border-box;
+  }
+  .lang-btn.ko img { position: absolute; left: 53.44px; top: 50.44px; display: block; }
+  /* 인쇄 자국으로 바뀐 버튼 (buildLangPrints): 원래 바탕·테두리·글자를 감추고 질감 그림만 */
+  .lang-btn.printed { background: transparent; border: 0; --crop: 22px; }   /* 크기는 그대로 252 (border-box) */
+  .lang-btn.printed > span, .lang-btn.printed > img { visibility: hidden; }
+  .lang-btn .lang-print { position: absolute; display: block; pointer-events: none; }
+  .side-word {
+    position: absolute; top: calc(50% - 7px * var(--s)); transform: translateY(-50%);
+    font-weight: 500; font-size: calc(48px * var(--c)); letter-spacing: -0.02em; line-height: normal;
+  }
+  .side-word.left { left: var(--edge); }
+  .side-word.right { right: var(--edge); }
+
+  /* ─── 대기 화면 = 조판 → 인쇄 (역상에서 정상으로) ───
+     컨셉: 화면에 처음 놓이는 것은 '글자'가 아니라 '금속활자'다. 작업 화면 활자덱과 같은 몸체
+     (테두리 10 = 덱의 5/57 비율, 몸체 두께 회색 띠, 왼쪽 위 빛)에 좌우가 뒤집힌 글자가 새겨져 있어
+     처음에는 읽히지 않는다. 진행이 한 칸 찰 때마다 활자 하나가 들려 → 공중에서 뒤집혀 → 꾹 찍히고
+     → 떠나가며, 그 자리에 바로 읽히는 '인쇄 자국'이 남는다. 자국은 작업 화면과 같은 잉크 질감 엔진
+     (inkTexture)으로 그림. 기다림이 끝나면 거꾸로 된 활자 한 벌이 읽히는 낱말 하나로 바뀌어 있음
+     - 한국어 = 양각 (흰 면·검정 글자 → 글자가 찍힘), 영어 = 음각 (검정 면·흰 글자 → 바탕이 찍힘)
+     - 칸마다 모서리 재단 표시(인쇄 판의 맞춤 표시) → 활자가 떠난 자리가 '종이 위 한 칸'이 됨
+     --i = 글자 순서 (한국어 ㅎ ㅗ ㅏ ㄹ ㅈ ㅏ = '활자', 영어 t y p e) */
+  .tile { width: 116px; height: 116px; perspective: 700px; }
+  .tile > * { position: absolute; }
+  /* 재단 표시: 네 모서리의 ㄱ자 가는 선 */
+  .tile::before, .lang-btn.printed::before {
+    content: ''; position: absolute; inset: 0;
+    --k: #b9b9b9; --l: var(--crop, 12px);
+    background:
+      linear-gradient(var(--k), var(--k)) 0 0 / var(--l) 1px,
+      linear-gradient(var(--k), var(--k)) 0 0 / 1px var(--l),
+      linear-gradient(var(--k), var(--k)) 100% 0 / var(--l) 1px,
+      linear-gradient(var(--k), var(--k)) 100% 0 / 1px var(--l),
+      linear-gradient(var(--k), var(--k)) 0 100% / var(--l) 1px,
+      linear-gradient(var(--k), var(--k)) 0 100% / 1px var(--l),
+      linear-gradient(var(--k), var(--k)) 100% 100% / var(--l) 1px,
+      linear-gradient(var(--k), var(--k)) 100% 100% / 1px var(--l);
+    background-repeat: no-repeat;
+    transition: opacity .3s ease;
+  }
+  .tile .t-print { left: -6px; top: -6px; width: 128px; height: 128px; opacity: 0; }   /* 잉크 번짐 여백 6 포함 */
+  /* 활자와 따로 떨어진 그림자 (활자가 뒤집혀도 그림자는 늘 오른쪽 아래) */
+  .tile .t-shadow {
+    inset: 0; background: rgba(0,0,0,.2); filter: blur(5px);
+    translate: 5px 7px; opacity: .9;
+  }
+  .tile .t-sort { inset: 0; transform-style: preserve-3d; }
+  .tile .t-sort > * {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  }
+  .tile .t-front { box-shadow: 3px 4px 0 #8d8d8d; }                 /* 금속 몸체 두께 */
+  /* 뒤집힌 면 = 작업 화면의 손에 든 활자 뒷면과 같음: 흰 종이 바탕(불투명도 .9) + 점선 테두리 +
+     실제로 찍힐 모습(같은 질감, 바로 읽히는 방향). 꾹 누르는 순간 점선이 사라지고 불투명해짐 */
+  .tile .t-back {
+    transform: rotateY(180deg);
+    background: #fff; opacity: .9; outline: 1px dashed rgba(0,0,0,.35);
+  }
+  .tile .t-back canvas { position: absolute; left: -6px; top: -6px; width: 128px; height: 128px; }
+
+  /* ① 앉히기: 위에서 내려와 자리에 놓임 */
+  #introScreen .tile .t-sort {
+    animation: tile-set .45s cubic-bezier(.2, 1.3, .4, 1) calc(var(--i) * .09s) backwards;
+  }
+  #introScreen .tile .t-shadow {
+    animation: shadow-set .45s cubic-bezier(.2, 1.3, .4, 1) calc(var(--i) * .09s) backwards;
+  }
+  @keyframes shadow-set {
+    from { translate: 12px -10px; opacity: 0; filter: blur(12px); }
+    to   { translate: 5px 7px; opacity: .9; filter: blur(5px); }
+  }
+  /* ② 찍기 = 진행 */
+  #introScreen .tile.inked .t-sort   { animation: sort-stamp .78s cubic-bezier(.45, 0, .3, 1) forwards; }
+  #introScreen .tile.inked .t-shadow { animation: shadow-stamp .78s cubic-bezier(.45, 0, .3, 1) forwards; }
+  #introScreen .tile.inked .t-print  { animation: print-in .78s linear forwards; }
+  @keyframes tile-set {
+    from { translate: 0 -28px; opacity: 0; }
+    to   { translate: 0 0; opacity: 1; }
+  }
+  @keyframes sort-stamp {
+    0%   { transform: none; }
+    22%  { transform: translate(-4px, -12px) scale(1.06); }                         /* 들림 */
+    48%  { transform: translate(-4px, -12px) scale(1.06) rotateY(180deg); }         /* 공중에서 뒤집힘 */
+    60%  { transform: scale(.94) rotateY(180deg); }                                 /* 꾹 */
+    70%  { transform: translate(0, -4px) rotateY(180deg); }
+    100% { transform: translate(10px, -40px) scale(1.04) rotateY(180deg); }  /* 떠나감 */
+  }
+  /* 떠나가며 사라짐: 투명도는 몸체(.t-sort)에 주면 3D가 납작해져 뒷면이 안 보여서, 보이는 발(.t-back)에만 */
+  #introScreen .tile.inked .t-back { animation: back-fade .78s linear forwards; }
+  @keyframes back-fade {
+    0%, 57% { opacity: .9; outline-color: rgba(0,0,0,.35); }
+    60%, 72% { opacity: 1; outline-color: transparent; }
+    100% { opacity: 0; outline-color: transparent; }
+  }
+  @keyframes shadow-stamp {
+    0%   { translate: 5px 7px;   filter: blur(5px);  opacity: .9; }
+    22%  { translate: 14px 22px; filter: blur(12px); opacity: .6; }
+    48%  { translate: 14px 22px; filter: blur(12px); opacity: .6; }
+    60%  { translate: 1px 1px;   filter: blur(2px);  opacity: 1; }
+    70%  { translate: 4px 8px;   filter: blur(6px);  opacity: .7; }
+    100% { translate: 20px 30px; filter: blur(16px); opacity: 0; }
+  }
+  @keyframes print-in {
+    0%, 59% { opacity: 0; }
+    60%, 100% { opacity: 1; }
+  }
+  /* ③ 준비 끝: 재단 표시가 사라지고 인쇄된 낱말만 남음 */
+  #introScreen.ready .tile::before { opacity: 0; }
+
+  /* 진행 선: 타일 묶음(4단, 458~982) 바로 아래 20 띄우고, 묶음과 같은 폭
+     한국어 묶음 아랫선 644 → 664 / 영어 508 → 528 */
+  .load { left: 458px; width: 524px; }
+  html[lang="ko"] .load { top: 664px; }
+  html[lang="en"] .load { top: 528px; }
+  .load-track { height: 2px; background: #e3e3e3; }
+  .load-bar { height: 100%; width: 0; background: #000; }
+  .load-info {
+    display: flex; justify-content: space-between; margin-top: 8px;
+    font-size: 14px; line-height: 17px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #introScreen .tile > * { animation: none !important; }
+    #introScreen .tile.inked .t-sort, #introScreen .tile.inked .t-shadow { visibility: hidden; }
+    #introScreen .tile.inked .t-print { opacity: 1; }
+  }
+
+  /* 한 | EN 붙은 버튼 (대기 화면 · 작업 화면 공통): 폭 = 1단(116), 높이 34, 고른 언어 = 검정 */
+  .corner.lang-seg { width: calc(116px * var(--c)); }
+  .corner.lang-seg button { height: calc(34px * var(--c)); padding: 0; font-size: calc(14px * var(--c)); }
+
+  @media (max-width: 760px) {
+    .side-word { top: auto; bottom: var(--edge); transform: none; }
+  }
+
+  /* ═════════ 3) 작업 화면 (Figma '메인 화면') ═════════
+     칸 나누기: 활자 찾기·활자덱 252 | 20 | 활자 설정 116 | 20 | 종이 (나머지)
+     줄 나누기: 찾기 66 | 13 | 활자덱 (나머지) | 20 | 아래쪽 144 */
+  #app {
+    --c: max(0.6, var(--m));
+    --edge: calc(50px * var(--m));
+    position: fixed; inset: 0;
+    display: grid;
+    padding: calc(50px * var(--m));
+    /* 단: 활자덱 2단(252) | 20 | 활자 설정 1단(116) | 20 | 종이 7단(932)
+       줄: 1줄(116 = 1단 정사각) | 20 | 활자덱 | 20 | 아래쪽(144)
+       → 글자 찾기 밑줄과 미리보기 아랫변이 같은 선(166), 모든 사이는 20 */
+    grid-template-columns: calc(252px * var(--m)) calc(20px * var(--m)) calc(116px * var(--m)) calc(20px * var(--m)) minmax(0, 1fr);
+    grid-template-rows: calc(116px * var(--m)) calc(20px * var(--m)) minmax(0, 1fr) calc(20px * var(--m)) calc(144px * var(--m));
+  }
+  .z-search { grid-column: 1; grid-row: 1; }
+  .z-deck   { grid-column: 1; grid-row: 3; }
+  .z-ctrl   { grid-column: 3; grid-row: 1 / 4; }
+  .z-paper  { grid-column: 5; grid-row: 1 / 6; }
+  .z-bottom { grid-column: 1 / 4; grid-row: 5; position: relative; }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+
+  /* 활자 찾기 (#4986FF 존): 입력칸 높이는 그대로(66), 1줄의 아랫선(166)에 밑줄을 붙임 */
+  .z-search { display: flex; flex-direction: column; justify-content: space-between; }
+  /* 작품 제목: 머리 줄(50~84) 왼쪽 끝. 오른쪽 끝의 크레딧과 같은 형식(두 줄 14/17 = 34)으로 양 끝을 맞춤 */
+  .app-title { font-weight: 400; font-size: calc(14px * var(--m)); line-height: calc(17px * var(--m)); white-space: nowrap; }
+  .app-title b { font-weight: 700; }
+  .z-search input {
+    width: 100%; height: calc(66px * var(--m));
+    border: 0; border-bottom: calc(2px * var(--m)) solid #000; border-radius: 0;
+    background: none; outline: none;
+    font-weight: 500; font-size: calc(24px * var(--m)); letter-spacing: -0.02em;
+    user-select: text; -webkit-user-select: text;
+  }
+  .z-search input::placeholder { color: #aaa; }
+  .z-search input:disabled { opacity: .4; }
+
+  /* 폰트 넣기 · 활자덱 (#000000 존) */
+  .z-deck { display: flex; flex-direction: column; min-height: 0; }
+  .deck-drop {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: calc(10px * var(--m)); text-align: center; cursor: pointer;
+    border: calc(2px * var(--m)) solid #000;
+    font-size: calc(15px * var(--m)); line-height: 1.6;
+  }
+  .deck-drop .plus { font-size: calc(56px * var(--m)); font-weight: 300; line-height: 1; }
+  .deck-drop b { font-size: calc(20px * var(--m)); font-weight: 600; }
+  .deck-drop:hover { background: #f4f4f4; }
+  .deck-head {
+    display: flex; align-items: baseline; gap: calc(8px * var(--m));
+    padding-bottom: calc(10px * var(--m));
+    font-size: calc(15px * var(--m));
+  }
+  .deck-head .font-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .link { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+  .deck-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .deck-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(8px * var(--m)); }
+  /* 활자 한 벌: 아래쪽 회색 띠 = 금속 몸체의 두께. 올리면 칸에서 살짝 솟아오름 */
+  .deck-grid { padding: calc(6px * var(--m)) 0 calc(20px * var(--m)); }
+  /* 오른쪽 열의 그림자가 잘리지 않도록 스크롤 영역을 옆 여백(20px)까지 넓힘 */
+  .deck-scroll { margin-right: calc(-18px * var(--m)); padding-right: calc(18px * var(--m)); }
+  /* 빛은 왼쪽 위에서: 몸체 두께(회색 띠)와 옅게 흐린 그림자가 오른쪽 아래로 떨어짐 */
+  .block {
+    position: relative; aspect-ratio: 1;
+    border: calc(5px * var(--m)) solid #000; background: #fff;
+    box-shadow:
+      calc(2px * var(--m)) calc(3px * var(--m)) 0 #8d8d8d,
+      calc(5px * var(--m)) calc(7px * var(--m)) calc(10px * var(--m)) rgba(0,0,0,.2);
+    cursor: grab; touch-action: none;
+    transition: transform .16s ease, box-shadow .16s ease;
+  }
+  .deck.intaglio .block { background: #000; }
+  .block canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+  .block.selected { outline: calc(3px * var(--m)) solid #4986ff; outline-offset: calc(2px * var(--m)); }
+  body:not(.holding) .block:hover {
+    transform: translate(calc(-2px * var(--m)), calc(-4px * var(--m)));
+    box-shadow:
+      calc(4px * var(--m)) calc(7px * var(--m)) 0 #8d8d8d,
+      calc(10px * var(--m)) calc(15px * var(--m)) calc(18px * var(--m)) rgba(0,0,0,.2);
+  }
+  /* 꺼내 간 자리: 색은 배경 그대로, 안쪽 그림자만으로 바닥이 움푹 파인 느낌 (빛은 왼쪽 위) */
+  .block.taken, .deck.intaglio .block.taken {
+    background: transparent; border-color: transparent;
+    box-shadow:
+      inset calc(4px * var(--m)) calc(5px * var(--m)) calc(8px * var(--m)) rgba(0,0,0,.24),
+      inset calc(1px * var(--m)) calc(1px * var(--m)) calc(2px * var(--m)) rgba(0,0,0,.18);
+    transform: none; outline: 0;
+  }
+  .block.taken canvas { visibility: hidden; }
+  .block.landing { animation: settle .32s ease-out; }
+  @keyframes settle {
+    0%   { transform: translateY(calc(-6px * var(--m))); }
+    60%  { transform: translateY(calc(1px * var(--m))); }
+    100% { transform: none; }
+  }
+  body.holding, body.holding * { cursor: grabbing !important; }
+  .deck-none { padding-top: calc(20px * var(--m)); font-size: calc(15px * var(--m)); color: #888; }
+
+  /* 활자 설정 (#B6A4A4 존) */
+  .z-ctrl { display: flex; flex-direction: column; gap: calc(20px * var(--m)); min-height: 0; }
+  .preview {
+    position: relative; width: 100%; aspect-ratio: 1;
+    border: calc(2px * var(--m)) solid #000; background: #fff;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    font-size: calc(13px * var(--m)); line-height: 1.5; color: #888;
+    touch-action: none;
+  }
+  .preview.ready { cursor: grab; }
+  .preview canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .ctrl { display: flex; flex-direction: column; gap: calc(8px * var(--m)); }
+  .ctrl-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-weight: 600; font-size: calc(16px * var(--m)); letter-spacing: -0.02em;
+  }
+  .ctrl-head output { font-weight: 400; font-size: calc(14px * var(--m)); color: #555; }
+  .ctrl input[type="range"] { width: 100%; accent-color: #000; cursor: pointer; }
+  .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(6px * var(--m)); }
+  .swatches button, .swatches input {
+    width: 100%; min-width: 0; height: calc(24.5px * var(--m));
+    border: calc(2px * var(--m)) solid #fff; outline: calc(1px * var(--m)) solid #000; outline-offset: 0;
+    padding: 0; cursor: pointer; border-radius: 0;
+  }
+  .swatches input { -webkit-appearance: none; appearance: none; background: none; grid-column: 1 / -1; height: calc(30px * var(--m)); }
+  .swatches input::-webkit-color-swatch-wrapper { padding: 0; }
+  .swatches input::-webkit-color-swatch { border: 0; }
+  .swatches .on { outline-width: calc(3px * var(--m)); }
+  .seg { display: flex; }
+  .seg.vertical { flex-direction: column; }
+  .seg button {
+    flex: 1; height: calc(40px * var(--m)); padding: 0 calc(10px * var(--m));
+    border: calc(2px * var(--m)) solid #000; background: #fff; cursor: pointer;
+    font-weight: 600; font-size: calc(16px * var(--m)); white-space: nowrap;
+  }
+  .seg.vertical button { flex: none; }
+  .seg.vertical button + button { border-top: 0; }
+  .seg:not(.vertical) button + button { border-left: 0; }
+  .seg button.on { background: #000; color: #fff; }
+
+  /* 종이 보기 (#D9D9D9 존) */
+  /* 종이 칸(7단): 맨 위 = 종이 도구 줄(높이 34, 위 여백선 50에 붙음) + 크레딧(오른쪽 여백선 1390에 붙음)
+     그 아래 20 띄우고 = 종이 구역. 처음 보기에서 종이는 이 구역에 꽉 맞게(단·여백선에 닿게) 놓임
+     종이 그림자가 잘리지 않도록 구역 밖으로 20(사이 폭)까지는 보여 줌 */
+  .z-paper { display: flex; flex-direction: column; gap: calc(20px * var(--m)); min-width: 0; min-height: 0; }
+  .paper-zone {
+    position: relative; flex: 1; min-height: 0;
+    overflow: clip; overflow-clip-margin: calc(20px * var(--m));
+    perspective: calc(2400px * var(--m));
+    cursor: grab; touch-action: none;
+  }
+  .paper-zone.rotating { cursor: grabbing; }
+  .sheet {
+    position: absolute; left: 50%; top: 50%;
+    background: #fff;
+    box-shadow: 0 2px 18px rgba(0,0,0,.2);
+    transform-origin: 50% 50%;
+  }
+  .sheet.animate { transition: transform .5s ease; }
+  .sheet canvas { display: block; width: 100%; height: 100%; }
+  .paper-tools {
+    position: relative; z-index: 2; min-height: calc(34px * var(--m));
+    display: flex; flex-wrap: wrap; align-items: center; gap: calc(8px * var(--m));
+    cursor: default;
+  }
+  /* 크레딧: 두 줄(14/17) = 34 → 도구 줄과 같은 높이, 오른쪽 여백선에 붙음 */
+  .credit {
+    margin-left: auto; text-align: right; white-space: nowrap;
+    font-size: calc(14px * var(--m)); line-height: calc(17px * var(--m));
+  }
+  .paper-tools .seg button { height: calc(34px * var(--m)); font-size: calc(14px * var(--m)); }
+  .paper-tools select, .paper-tools input, .paper-tools .plain {
+    height: calc(34px * var(--m)); padding: 0 calc(8px * var(--m));
+    border: calc(2px * var(--m)) solid #000; border-radius: 0; background: #fff;
+    font-weight: 600; font-size: calc(14px * var(--m)); cursor: pointer;
+  }
+  .paper-tools input { width: calc(64px * var(--m)); cursor: text; user-select: text; -webkit-user-select: text; }
+  /* 종이 도구 · 새로찍기 · 내보내기 · 언어: 올리면 옅은 회색 */
+  .paper-tools .plain:hover, .paper-tools select:hover, .seg button:not(.on):hover { background: #f0f0f0; }
+  .custom-ratio { display: flex; align-items: center; gap: calc(4px * var(--m)); font-size: calc(14px * var(--m)); }
+  .custom-ratio[hidden] { display: none; }
+  .toast {
+    position: absolute; left: 50%; bottom: calc(24px * var(--m)); z-index: 2;
+    transform: translateX(-50%);
+    padding: calc(10px * var(--m)) calc(16px * var(--m));
+    background: #000; color: #fff; font-size: calc(15px * var(--m)); white-space: nowrap;
+    opacity: 0; transition: opacity .3s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+
+  /* 새로찍기 · 내보내기 · 언어 · 작품 설명 (아래쪽) */
+  /* 아래쪽 줄도 위의 칸 나누기를 그대로 따름:
+     활자덱 칸(252) = 작품 설명 / 활자 설정 칸(116) = 새로찍기·내보내기(줄 위쪽 선) + 한|EN(줄 아래쪽 선) */
+  .z-bottom .file-tools, .z-bottom .lang-seg { position: absolute; left: calc(272px * var(--m)); width: calc(116px * var(--m)); }
+  .z-bottom .file-tools { top: 0; }
+  .z-bottom .lang-seg { bottom: 0; }
+  .z-bottom .file-tools button, .z-bottom .lang-seg button { height: calc(34px * var(--m)); font-size: calc(14px * var(--m)); }
+  .z-bottom .lang-seg button { padding: 0; }
+
+  /* 내보내기 창: 폭 2단(252), 종이 칸 시작선(x 458)에 붙고, 아랫변은 내보내기 버튼 아랫변(774)에 맞춤 */
+  .export-pop {
+    position: absolute; z-index: 20;
+    left: calc(408px * var(--m)); bottom: calc(76px * var(--m));
+    width: calc(252px * var(--m));
+    padding: calc(16px * var(--m));
+    display: flex; flex-direction: column; gap: calc(10px * var(--m));
+    background: #fff; border: calc(2px * var(--m)) solid #000;
+    box-shadow: calc(5px * var(--m)) calc(7px * var(--m)) calc(16px * var(--m)) rgba(0,0,0,.16);
+    font-size: calc(14px * var(--m)); line-height: 1.35;
+  }
+  .export-pop[hidden] { display: none; }
+  .ep-title { font-weight: 700; font-size: calc(16px * var(--m)); letter-spacing: -0.02em; }
+  .ep-size, .ep-px { color: #555; }
+  .ep-note { color: #555; font-size: calc(12px * var(--m)); line-height: 1.4; }
+  .export-pop .seg button { height: calc(34px * var(--m)); font-size: calc(14px * var(--m)); }
+  .export-pop .seg button + button { border-left: 0; }
+  .ep-actions { display: flex; gap: calc(8px * var(--m)); margin-top: calc(4px * var(--m)); }
+  .ep-actions button {
+    flex: 1; height: calc(34px * var(--m));
+    border: calc(2px * var(--m)) solid #000; background: #fff; cursor: pointer;
+    font-weight: 600; font-size: calc(14px * var(--m));
+  }
+  .ep-actions button:hover { background: #f0f0f0; }
+  .ep-actions #epSave { background: #000; color: #fff; }
+  .ep-actions #epSave:hover { background: #333; }
+  .desc {
+    position: absolute; left: 0; top: 0;
+    width: calc(252px * var(--m)); height: 100%;
+    overflow-y: auto; overscroll-behavior: contain;
+    word-break: keep-all; overflow-wrap: break-word;   /* 한글도 낱말 단위로 줄바꿈 */
+    text-wrap: pretty;                                  /* 문단 끝 줄에 낱말 하나만 남지 않게 */
+    font-weight: 500; font-size: calc(16px * var(--m)); line-height: 1.3; letter-spacing: -0.015em;
+  }
+  /* 메인 제목 'A/D-01-type' (고정 안 함: 위에 붙여 두니 읽기 방해돼서 없앰) */
+  .desc .desc-title {
+    font-size: calc(20px * var(--m)); line-height: 1.2; font-weight: 800; letter-spacing: -0.02em;
+    margin-bottom: calc(10px * var(--m));
+  }
+  .desc h2 { font-size: inherit; font-weight: 700; margin-bottom: 0.65em; }   /* 소제목 ('# ', 지금은 안 씀) */
+  .desc p + p { margin-top: 0.65em; }
+  .desc p + h2 { margin-top: 1.6em; }
+  /* 한국어는 한 단계 더 굵게 (본문 600 · 소제목 800) */
+  html[lang="ko"] .desc { font-weight: 600; }
+  html[lang="ko"] .desc h2 { font-weight: 800; }
+  /* 캡션 끝 크레딧: 위에 가는 선, 작은 글자, 이름 | 내용 두 칸
+     시각 보정: 같은 자간이면 한글은 성글고 영문 소문자는 빽빽해 보임 → 영문은 살짝 열고(0.01em) 한글(.hg)은 좁힘 */
+  .desc .credits {
+    display: grid; grid-template-columns: calc(84px * var(--m)) 1fr; gap: calc(3px * var(--m)) 0;
+    margin-top: 1.6em; padding-top: calc(10px * var(--m));
+    border-top: calc(1px * var(--m)) solid #000;
+    font-size: calc(13px * var(--m)); line-height: 1.3; font-weight: 500; letter-spacing: 0.01em;
+  }
+  .desc .credits .hg { letter-spacing: -0.04em; }
+  .desc .credits dt { color: #8d8d8d; }
+  .desc .credits dd { margin: 0; }
+
+  /* 손에 든 활자: 앞면 = 금속 활자 면(좌우 반전), 뒷면 = 찍힐 모습.
+     종이 위로 가져가면 활자가 뒤집히며 찍힐 모습을 보여 줌 */
+  .ghost {
+    position: fixed; left: 0; top: 0; z-index: 100;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    perspective: 900px;
+  }
+  .ghost.lifting {
+    transition: left .2s ease-out, top .2s ease-out,
+                width .32s cubic-bezier(.2, 1.45, .4, 1), height .32s cubic-bezier(.2, 1.45, .4, 1);
+  }
+  .ghost.returning {
+    transition: left .38s cubic-bezier(.3, .8, .3, 1), top .38s cubic-bezier(.3, .8, .3, 1),
+                width .38s ease, height .38s ease;
+  }
+  .ghost-flip {
+    position: relative; width: 100%; height: 100%;
+    transform-style: preserve-3d;
+    transition: transform .36s cubic-bezier(.3, 1.3, .5, 1);
+  }
+  .ghost.flipped .ghost-flip { transform: rotateY(180deg); }
+  .ghost.pressing .ghost-flip { transform: rotateY(180deg) scale(.86); transition-duration: .12s; }
+  .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .face canvas { position: absolute; display: block; }
+  .face.front { box-shadow: 2px 3px 0 #8d8d8d; }      /* 금속 몸체 두께만. 그림자는 따로(.ghost-shadow) */
+  .face.front canvas { inset: 0; width: 100%; height: 100%; }
+  /* 뒷면은 종이처럼 흰 바탕: 아래 그림자가 비치지 않고, 이미 찍힌 자국은 살짝 비쳐 보임. 누르는 순간 점선이 사라지고 불투명 */
+  .face.back { transform: rotateY(180deg); background: #fff; opacity: .9; outline: 1px dashed rgba(0,0,0,.35); }
+  .ghost.pressing .face.back { opacity: 1; outline-color: transparent; }
+  .ghost.blocked .face.front { opacity: .35; outline: 2px dashed #c00; outline-offset: 4px; }
+
+  /* 손에 든 활자의 그림자: 화면 맨 위층(활자 바로 아래)에서 덱·설정·종이 위를 모두 밟고 지나감.
+     높이(--h)에 따라 빛(왼쪽 위)의 반대쪽으로 멀어지고, 커지고, 흐려지고, 옅어짐 */
+  .ghost-shadow {
+    position: fixed; left: 0; top: 0; z-index: 99;
+    pointer-events: none; background: #000;
+    transform: translate(-50%, -50%) translate(var(--dx, 2px), var(--dy, 3px)) scale(var(--sc, 1));
+    filter: blur(var(--bl, 2px));
+    opacity: var(--op, .34);
+    /* 위치(left/top)에는 전환을 두지 않음 → 커서를 지연 없이 바로 따라감 */
+    transition: transform .3s cubic-bezier(.2, 1.2, .4, 1), filter .3s ease, opacity .3s ease,
+                width .32s ease, height .32s ease;
+  }
+  .ghost-shadow.pressing { transition: transform .13s ease-in, filter .13s ease-in, opacity .13s ease-in; }
+  .ghost-shadow.vanish { transition: opacity .08s linear; opacity: 0; }
+  .ghost-shadow.returning {
+    transition: transform .3s ease, filter .3s ease, opacity .25s ease,
+                left .38s cubic-bezier(.3, .8, .3, 1), top .38s cubic-bezier(.3, .8, .3, 1), width .38s ease, height .38s ease;
+  }
+
+  /* ───────── 모바일 = 가로 화면 강제 ─────────
+     손가락으로 쓰는 기기(pointer: coarse)를 세로로 들면 '가로로 돌려 주세요' 안내가 화면 전체를 덮음
+     (아이폰은 브라우저가 방향 잠금을 허용하지 않아서 이 방법뿐. 안드로이드는 언어를 고를 때 전체 화면 + 가로 잠금도 함) */
+  .rotate-hint { display: none; }
+  @media (orientation: portrait) and (pointer: coarse) {
+    .rotate-hint {
+      position: fixed; inset: 0; z-index: 1000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px;
+      background: #fff; text-align: center;
+      touch-action: none;
+    }
+  }
+  /* 휴대폰 모양: 대기 화면 활자와 같은 몸체(검정 테두리 + 몸체 두께)로, 세로 → 가로로 눕는 움직임을 되풀이 */
+  .rotate-phone {
+    width: 64px; height: 108px; border: 6px solid #000; background: #fff;
+    box-shadow: 3px 4px 0 #8d8d8d;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 20px; letter-spacing: -0.02em;
+    animation: rotate-phone 2.4s cubic-bezier(.6, 0, .3, 1) infinite;
+  }
+  @keyframes rotate-phone {
+    0%, 20%   { transform: rotate(0deg); }
+    50%, 80%  { transform: rotate(-90deg); }
+    100%      { transform: rotate(0deg); }
+  }
+  .rotate-text { font-size: 18px; line-height: 1.4; font-weight: 600; }
+  .rotate-text span { display: block; font-weight: 500; color: #8d8d8d; font-size: 15px; }
+  @media (prefers-reduced-motion: reduce) { .rotate-phone { animation: none; transform: rotate(-90deg); } }
+
+  /* ───────── 모바일 가로 배치 (html.mobile, fitStage가 붙임) ─────────
+     기준 1000×480, 여백 16, 사이 14 (모든 크기는 --m 배율)
+     단: 활자덱 252 | 14 | 활자 설정 232 (2단: 미리보기·활자 면 | 슬라이더·색) | 14 | 종이 (나머지)
+     줄: 글자 찾기 44 | 12 | 활자덱·설정 | 12 | 아래 막대 38
+     - 아래 막대: 활자덱 칸 = [작품 설명] 버튼 + 한|EN / 활자 설정 칸 = 새로찍기 | 내보내기 (가로로)
+     - 작품 설명은 버튼을 누르면 가운데에 뜨는 창 (바깥을 누르면 닫힘)
+     - 왼쪽 위 작품 제목·오른쪽 위 크레딧은 뺌 (설명 창 안에 제목·크레딧이 있음) */
+  .desc-btn { display: none; }
+  html.mobile #app {
+    padding: calc(16px * var(--m));
+    grid-template-columns: calc(252px * var(--m)) calc(14px * var(--m)) calc(232px * var(--m)) calc(14px * var(--m)) minmax(0, 1fr);
+    grid-template-rows: calc(44px * var(--m)) calc(12px * var(--m)) minmax(0, 1fr) calc(12px * var(--m)) calc(38px * var(--m));
+  }
+  html.mobile .app-title, html.mobile .credit { display: none; }
+  html.mobile .z-search input { height: calc(44px * var(--m)); font-size: calc(20px * var(--m)); }
+  html.mobile .z-ctrl { grid-row: 1 / 4; }
+  html.mobile .z-paper { gap: calc(12px * var(--m)); }
+
+  /* 활자 설정 2단: 왼쪽 = 미리보기(1~2줄) + 활자 면(3~5줄) / 오른쪽 = 크기·두께·잉크 빠짐·투명도·색 */
+  html.mobile .z-ctrl {
+    display: grid; grid-template-columns: 1fr 1fr; align-content: start;
+    gap: calc(12px * var(--m)) calc(14px * var(--m));
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  html.mobile .z-ctrl .preview { grid-column: 1; grid-row: 1 / 3; }
+  html.mobile .z-ctrl .ctrl:nth-of-type(2) { grid-column: 2; grid-row: 1; }
+  html.mobile .z-ctrl .ctrl:nth-of-type(3) { grid-column: 2; grid-row: 2; }
+  html.mobile .z-ctrl .ctrl:nth-of-type(4) { grid-column: 2; grid-row: 3; }
+  html.mobile .z-ctrl .ctrl:nth-of-type(5) { grid-column: 2; grid-row: 4; }
+  html.mobile .z-ctrl .ctrl:nth-of-type(6) { grid-column: 2; grid-row: 5; }
+  html.mobile .z-ctrl .ctrl:nth-of-type(7) { grid-column: 1; grid-row: 3 / 6; align-self: start; }
+  html.mobile .ctrl { gap: calc(6px * var(--m)); }
+  html.mobile .ctrl input[type="range"] { height: calc(22px * var(--m)); margin: 0; }
+  html.mobile .seg.vertical button { height: calc(38px * var(--m)); }
+
+  /* 아래 막대: 활자 칸 정리 */
+  html.mobile .z-bottom { display: contents; }
+  html.mobile .z-bottom .file-tools {
+    position: static; grid-column: 3; grid-row: 5; width: auto;
+    flex-direction: row;
+  }
+  html.mobile .z-bottom .file-tools button { flex: 1; height: 100%; }
+  html.mobile .z-bottom .file-tools button + button { border-top: calc(2px * var(--m)) solid #000; border-left: 0; }
+  html.mobile .z-bottom .lang-seg {
+    position: static; grid-column: 1; grid-row: 5; justify-self: end; align-self: stretch;
+    width: calc(116px * var(--m));
+  }
+  html.mobile .z-bottom .lang-seg button { height: 100%; }
+  html.mobile .desc-btn {
+    display: block; grid-column: 1; grid-row: 5; justify-self: start;
+    width: calc(122px * var(--m)); height: 100%;
+    border: calc(2px * var(--m)) solid #000; background: #fff; cursor: pointer;
+    font-weight: 600; font-size: calc(14px * var(--m));
+  }
+  body.desc-open .desc-btn { background: #000; color: #fff; }
+
+  /* 내보내기 창: 새로찍기·내보내기 막대 바로 위, 활자 설정 칸 왼쪽 끝에 맞춤 */
+  html.mobile .export-pop {
+    left: calc(282px * var(--m)); bottom: calc(66px * var(--m)); top: auto;
+    max-height: calc(100% - 82px * var(--m)); overflow-y: auto;
+  }
+
+  /* 작품 설명 = 가운데에 뜨는 창 (글자는 배율과 상관없이 읽기 좋은 크기) */
+  html.mobile .desc {
+    display: none;
+    position: fixed; left: 50%; top: 50%; z-index: 60;
+    transform: translate(-50%, -50%);
+    width: min(520px, 78vw); height: auto; max-height: 82vh;
+    padding: 20px 22px 24px;
+    background: #fff; border: 2px solid #000;
+    box-shadow: 6px 8px 0 #8d8d8d, 10px 16px 30px rgba(0,0,0,.2);
+    font-size: 14px; line-height: 1.45;
+  }
+  html.mobile .desc .desc-title { font-size: 18px; margin-bottom: 10px; }
+  html.mobile .desc .credits {
+    grid-template-columns: 92px 1fr; gap: 3px 0; padding-top: 10px; border-top-width: 1px; font-size: 12px;
+  }
+  html.mobile body.desc-open .desc { display: block; }
+
+  /* 파일을 끌어다 놓을 때 */
+  .drop-overlay {
+    position: fixed; inset: 0; z-index: 200;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(255,255,255,.9); font-size: 24px; font-weight: 600; border: 4px solid #000;
+  }
+  body.dragging-file .drop-overlay { display: flex; }
+</style>
+</head>
+<body>
+
+<!-- 1) 최초 접속 화면: 언어 선택 (Figma '최초 접속 화면') -->
+<section class="screen" id="langScreen">
+  <div class="stage">
+    <p class="lang-title">Select<br>your language</p>
+    <button class="lang-btn en" type="button" data-lang="en" aria-label="English"><span class="outlined">EN</span></button>
+    <button class="lang-btn ko" type="button" data-lang="ko" aria-label="한국어"><img src="assets/han.svg" width="124.683" height="131.132" alt=""></button>
+    <p class="lang-sub">언어를<br>선택해주세요</p>
+  </div>
+  <p class="side-word left">Type</p>
+  <p class="side-word right">활자</p>
+</section>
+
+<!-- 2) 대기 화면: 언어 선택 후 최소 5초 (Figma '눌렀을 때 5초간 지속되는 대기 화면') -->
+<section class="screen" id="introScreen" hidden>
+  <div class="stage">
+    <!-- 타일 = 1단(116) 정사각, 가로·세로 사이 모두 20. 4단(458~982) 묶음을 화면 정가운데에
+         세로 줄: 256 · 392 · 528 (가운데 줄 392 + 58 = 450). 영어 한 줄은 한국어 가운데 줄과 같은 392 -->
+    <!-- 한국어: ㅎ ㅈ / ㅗ ㅏ ㅏ / ㄹ -->
+    <!-- --i = 글자 순서: 활(ㅎ ㅗ ㅏ ㄹ) → 자(ㅈ ㅏ) -->
+    <!-- 칸 안(활자 면·인쇄 자국)은 buildIntroTiles()가 data-ch 글자로 그림 -->
+    <div class="tile ko ko-only" style="left:458px; top:256px; --i:0" data-ch="ㅎ"></div>
+    <div class="tile ko ko-only" style="left:730px; top:256px; --i:4" data-ch="ㅈ"></div>
+    <div class="tile ko ko-only" style="left:458px; top:392px; --i:1" data-ch="ㅗ"></div>
+    <div class="tile ko ko-only" style="left:594px; top:392px; --i:2" data-ch="ㅏ"></div>
+    <div class="tile ko ko-only" style="left:866px; top:392px; --i:5" data-ch="ㅏ"></div>
+    <div class="tile ko ko-only" style="left:458px; top:528px; --i:3" data-ch="ㄹ"></div>
+    <!-- English: t y p e -->
+    <div class="tile en en-only" style="left:458px; top:392px; --i:0" data-ch="t"></div>
+    <div class="tile en en-only" style="left:594px; top:392px; --i:1" data-ch="y"></div>
+    <div class="tile en en-only" style="left:730px; top:392px; --i:2" data-ch="p"></div>
+    <div class="tile en en-only" style="left:866px; top:392px; --i:3" data-ch="e"></div>
+    <!-- 진행 선: 왼쪽 = 상태, 오른쪽 = 찍힌 활자 수 -->
+    <div class="load" aria-live="polite">
+      <div class="load-track"><div class="load-bar" id="loadBar"></div></div>
+      <div class="load-info"><span id="loadLabel"></span><span id="loadCount"></span></div>
+    </div>
+  </div>
+  <p class="corner tl"><span class="ko-only">아날로그<br>디지털리즘</span><span class="en-only">analogue<br>digitalism</span></p>
+  <p class="corner tr"><span class="ko-only">프로젝트 번호<br>01번</span><span class="en-only">project<br>no. 01</span></p>
+  <div class="corner bl seg lang-seg">
+    <button type="button" data-lang="ko" aria-label="한국어">한</button>
+    <button type="button" data-lang="en" aria-label="English">EN</button>
+  </div>
+  <p class="corner br">creative: studio 104<br>@dezukalee</p>
+</section>
+
+<!-- 3) 작업 화면 (Figma '메인 화면') -->
+<div id="app">
+  <!-- #4986FF: 활자덱에서 글자 찾기 -->
+  <section class="z-search">
+    <h1 class="app-title" data-i18n-html="appTitle"></h1>
+    <input id="searchInput" type="text" placeholder="글자 찾기" data-i18n-placeholder="search" disabled>
+  </section>
+
+  <!-- #000000: 폰트 넣기 + 활자덱 (휠로 위아래 이동) -->
+  <section class="z-deck deck" id="deckZone">
+    <label class="deck-drop" id="deckDrop" for="fontInput">
+      <span class="plus">+</span>
+      <b data-i18n="addFont">폰트 넣기</b>
+      <span data-i18n-html="dropHint"></span>
+    </label>
+    <div class="deck-head" id="deckHead" hidden>
+      <span class="font-name" id="fontName"></span>
+      <label class="link" for="fontInput" data-i18n="change">바꾸기</label>
+    </div>
+    <div class="deck-scroll no-scrollbar" id="deckScroll" hidden>
+      <div class="deck-grid" id="deckGrid"></div>
+      <p class="deck-none" id="deckNone" hidden data-i18n="noMatch"></p>
+    </div>
+    <input id="fontInput" type="file" accept=".otf,.ttf,.woff" hidden>
+  </section>
+
+  <!-- #B6A4A4: 활자 크기 · 두께 · 색 · 양각/음각 -->
+  <section class="z-ctrl">
+    <div class="preview" id="preview">
+      <canvas id="previewCanvas"></canvas>
+      <span id="previewEmpty" data-i18n-html="pickType"></span>
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-head"><span data-i18n="size">크기</span><output id="sizeOut">160</output></div>
+      <input id="sizeInput" type="range" min="40" max="480" value="160">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-head"><span data-i18n="weight">두께</span><output id="weightOut">0</output></div>
+      <input id="weightInput" type="range" min="-10" max="10" value="0">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-head"><span data-i18n="dry">잉크 빠짐</span><output id="dryOut">0</output></div>
+      <input id="dryInput" type="range" min="0" max="100" value="0">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-head"><span data-i18n="clear">투명도</span><output id="clearOut">0</output></div>
+      <input id="clearInput" type="range" min="0" max="100" value="0">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-head"><span data-i18n="color">색</span></div>
+      <!-- 첫 칸: 색 고르기 / 나머지 칸: 찍을 때 썼던 색이 차례로 쌓임 -->
+      <div class="swatches" id="swatches">
+        <input id="inkInput" type="color" value="#1a1a1a" aria-label="color" class="on">
+      </div>
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-head"><span data-i18n="face">활자 면</span></div>
+      <div class="seg vertical" id="modeSeg">
+        <button type="button" data-mode="relief" class="on" data-i18n="relief">양각</button>
+        <button type="button" data-mode="intaglio" data-i18n="intaglio">음각</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- #D9D9D9: 종이 (휠 = 확대·축소, 왼쪽 드래그 = 회전, 평면/3D) -->
+  <section class="z-paper">
+    <div class="paper-tools" id="paperTools">
+      <div class="seg" id="viewSeg">
+        <button type="button" data-view="2d" class="on" data-i18n="flat">평면</button>
+        <button type="button" data-view="3d" data-i18n="view3d">3D</button>
+      </div>
+      <select id="ratioSelect">
+        <option value="a4p" data-i18n="a4p">A4 세로</option>
+        <option value="a4l" data-i18n="a4l">A4 가로</option>
+        <option value="sq" data-i18n="square">정사각</option>
+        <option value="custom" data-i18n="custom">직접 입력</option>
+        <option value="img" id="imgOption" data-i18n="addImage">이미지 넣기…</option>
+      </select>
+      <span class="custom-ratio" id="customRatio" hidden>
+        <input id="ratioW" type="number" min="1" value="210"> × <input id="ratioH" type="number" min="1" value="297">
+      </span>
+      <button type="button" class="plain" id="changeImage" data-i18n="changeImage" hidden>이미지 바꾸기</button>
+      <input id="imageInput" type="file" accept="image/*" hidden>
+      <button type="button" class="plain" id="resetView" data-i18n="resetView">보기 처음으로</button>
+      <button type="button" class="plain" id="rotate90" data-i18n="rotate90">90° 회전</button>
+      <p class="credit">creative: studio 104<br>@dezukalee</p>
+    </div>
+    <div class="paper-zone" id="paperZone">
+      <div class="sheet" id="sheet"><canvas id="paper"></canvas></div>
+      <div class="toast" id="toast"></div>
+    </div>
+  </section>
+
+  <!-- 아래쪽: 새로찍기 · 내보내기 · 언어 / #FF0000: 작품 설명 (휠로 위아래 이동) -->
+  <div class="z-bottom">
+    <div class="seg vertical file-tools">
+      <button type="button" id="newBtn" data-i18n="newPrint">새로찍기</button>
+      <button type="button" id="exportBtn" data-i18n="export">내보내기</button>
+    </div>
+    <!-- 내보내기 창: 종이 칸 시작선(458)에, 아랫변 = 내보내기 버튼 아랫변(774) -->
+    <div class="export-pop" id="exportPop" hidden>
+      <p class="ep-title" data-i18n="exportTitle">내보내기</p>
+      <p class="ep-size" id="epSize"></p>
+      <div class="seg" id="fmtSeg">
+        <button type="button" data-fmt="png">PNG</button>
+        <button type="button" data-fmt="svg">SVG</button>
+        <button type="button" data-fmt="pdf">PDF</button>
+      </div>
+      <p class="ep-note" id="epNote"></p>
+      <div class="seg" id="dpiSeg">
+        <button type="button" data-dpi="72">72 dpi</button>
+        <button type="button" data-dpi="300">300 dpi</button>
+      </div>
+      <p class="ep-px" id="epPx"></p>
+      <div class="ep-actions">
+        <button type="button" id="epCancel" data-i18n="cancel">취소</button>
+        <button type="button" id="epSave" data-i18n="save">저장</button>
+      </div>
+    </div>
+    <!-- 모바일 가로에서만 보임: 작품 설명 창 열기 -->
+    <button type="button" class="desc-btn" id="descBtn" data-i18n="about">작품 설명</button>
+    <div class="seg lang-seg">
+      <button type="button" data-lang="ko" aria-label="한국어">한</button>
+      <button type="button" data-lang="en" aria-label="English">EN</button>
+    </div>
+    <div class="desc no-scrollbar" id="desc"></div>
+  </div>
+</div>
+
+<!-- 모바일 세로 화면일 때만 보임: 가로로 돌려 주세요 -->
+<div class="rotate-hint" role="alert">
+  <div class="rotate-phone" aria-hidden="true">type</div>
+  <p class="rotate-text">휴대폰을 가로로 돌려 주세요<span>Please rotate your phone</span></p>
+</div>
+
+<div class="drop-overlay" data-i18n="drop">여기에 놓으면 폰트를 불러옵니다</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const root = document.documentElement;
+
+/* =====================================================================
+   상태
+   ===================================================================== */
+const PAPER_LONG = 1754;          // 종이 긴 변 픽셀 (A4 150dpi 기준)
+const FACE_PAD = 0.86;            // 활자 몸체 안에서 글자 면이 차지하는 비율
+
+const state = {
+  font: null, fontName: '',
+  deck: [],            // 활자덱 전체 [{ ch, glyph }]
+  list: [],            // 찾기 결과 (지금 보이는 활자)
+  selected: null,      // 고른 활자 { ch, glyph }
+  size: 160, weight: 0, color: '#1a1a1a', mode: 'relief',   // mode: relief(양각) / intaglio(음각)
+  dry: { relief: 0, intaglio: 40 },   // 잉크 빠짐 0~100 (면마다 따로 기억. 양각 기본은 꽉 찬 색)
+  clear: 0,                            // 투명도 0~100 (0 = 잉크 색 그대로 선명하게)
+  recent: [],                          // 찍을 때 썼던 색 (최근 것이 앞)
+  stamps: [],
+  bg: null,            // 종이로 쓰는 이미지 (종이 비율 '이미지'일 때 종이 전체에 깔림, 잉크는 그 위에 찍힘)
+  W: 1240, H: 1754,    // 종이 크기 (픽셀)
+  b: 1,                // 종이 1px이 화면에서 몇 px인지 (확대 1배 기준)
+  is3d: false, rx: 0, ry: 0, rz: 0, zoom: 1, panX: 0, panY: 0,
+};
+
+/* =====================================================================
+   0. 언어 (한국어 / English)
+   ===================================================================== */
+/* 작품 설명 (2026-12-06 최종): 이 작업(type)만 다룸. 시리즈 A/D 설명은 뺌 (A/D의 다른 방법론과 섞여 보여서)
+   문체: 슬기와민 작업 설명처럼 3인칭·담담한 기록문 (무엇인가 → 배경 → 구조·작동 방식 → 양각/음각 → 대기 화면·내보내기)
+   두 언어 모두 줄글 (칸 폭에 맞춰 흐름, keep-all + text-wrap: pretty)
+   항목: '! 제목' = 메인 제목, '# 제목' = 굵은 소제목(지금은 안 씀), '= 이름 | 내용' = 크레딧 한 줄, 그 밖 = 문단 */
+const EXPLAIN_SRC = {
+  ko: [
+    '! A/D-01-type',
+    'type은 디지털 폰트를 한 벌의 금속활자로 바꾸어, 화면 속 종이 위에 한 자씩 찍어 보게 하는 웹 작업이다.',
+    '활자는 글자를 낱낱의 몸으로 떼어 낸 것이다. 같은 높이와 규격으로 주조된 활자는 어디서 찍어도 같은 모양을 남겼고, 손으로 베껴 쓰던 글은 이로써 대량으로 만들어질 수 있었다. 서로 다른 손에서 나온 글씨는 누구나 읽을 수 있는 하나의 규격이 되었고, 사람들은 그 규격을 통해 멀리 있는 서로와 소통하기 시작했다.',
+    '작업은 이 과정을 디지털 폰트에서 거꾸로 밟아 간다. 불러온 폰트는 자모나 알파벳, 숫자, 문장부호로 나뉘어 활자덱에 놓이고, 각 활자의 면에는 실제 금속활자처럼 좌우가 뒤집힌 글자가 새겨진다. 사용자는 활자를 하나씩 꺼내 들어 뒤집고, 종이에 눌러 찍는다. 찍힌 자국은 잉크가 고르게 묻지 않은 옛 인쇄본의 질감을 따르며, 되돌릴 수 없다.',
+    '활자의 면은 양각과 음각 가운데 고를 수 있다. 양각은 돋운 글자에 잉크를 묻혀 글자를 남기고, 음각은 바탕을 찍어 글자를 비워 낸다. 옛 인쇄에서 음각이 내용을 강조하는 데 쓰였듯, 여기서도 강조하려는 글자는 음각으로 바꾸어 찍는다.',
+    '대기 화면은 같은 과정을 줄여 보여 준다. 좌우가 뒤집힌 활자가 먼저 놓이고, 하나씩 찍히며 읽을 수 있는 낱말 ‘활자’로 바뀐다. 다 찍은 종이는 실제 크기(mm)와 해상도를 지닌 PNG, SVG, PDF로 내보낼 수 있다.',
+    '= 작업 | dezukalee',
+    '= 크리에이티브 | studio 104',
+    '= 글꼴 | Pretendard',
+    '= 폰트 분석 | opentype.js',
+    '= 연도 | 2026',
+  ],
+  en: [
+    '! A/D-01-type',
+    'type is a web-based work that turns a digital font into a set of metal type, to be stamped letter by letter onto a sheet of paper on screen.',
+    'Movable type separates writing into individual bodies. Cast to a common height and standard, each piece leaves the same shape wherever it is printed, and text once copied by hand could now be produced in quantity. Handwriting from many hands became a single standard anyone could read, and through it people began to communicate across distance.',
+    'The work retraces this process from the digital font. A loaded font is divided into jamo or letters, numerals and punctuation and laid out in a type case; the face of each piece carries its letter in reverse, as on real metal type. The user picks up a piece, turns it over and presses it onto the paper. The impression follows the uneven inking of early printed books, and cannot be undone.',
+    'Each face can be set in relief or intaglio. Relief inks the raised letter and leaves the letter; intaglio inks the ground and leaves the letter empty. As intaglio was used for emphasis in early printing, letters to be stressed are stamped in intaglio here.',
+    'The waiting screen performs the same process in brief: reversed type is set first, then stamped one by one until it reads as a word, “type.” A finished sheet can be exported as PNG, SVG or PDF at its actual size in millimetres and resolution.',
+    '= Work | dezukalee',
+    '= Creative | studio 104',
+    '= Typeface | Pretendard',
+    '= Font parsing | opentype.js',
+    '= Year | 2026',
+  ],
+};
+// 한글 구간만 <span class="hg">로 감쌈 → 크레딧에서 한글·영문 자간을 따로 보정 (아래 CSS .credits .hg)
+const markHangul = s => s.replace(/[ᄀ-ᇿ㄰-㆏가-힣]+(?: [ᄀ-ᇿ㄰-㆏가-힣]+)*/g, m => `<span class="hg">${m}</span>`);
+// '= 이름 | 내용' 줄이 이어지면 캡션 끝의 크레딧 표 하나로 묶음
+const EXPLAIN = Object.fromEntries(Object.entries(EXPLAIN_SRC).map(([k, items]) => {
+  let html = '', rows = '';
+  const flush = () => { if (rows) html += `<dl class="credits">${rows}</dl>`; rows = ''; };
+  for (const x of items) {
+    if (x.startsWith('= ')) {
+      const [dt, dd] = x.slice(2).split('|').map(s => s.trim());
+      rows += `<dt>${markHangul(dt)}</dt><dd>${markHangul(dd)}</dd>`;
+      continue;
+    }
+    flush();
+    html += x.startsWith('! ') ? `<h1 class="desc-title">${x.slice(2)}</h1>`
+      : x.startsWith('# ') ? `<h2>${x.slice(2)}</h2>` : `<p>${x}</p>`;
+  }
+  flush();
+  return [k, html];
+}));
+const I18N = {
+  ko: {
+    title: 'type',
+    loading: '조판 중', loaded: '조판 완료',
+    appTitle: '<b>type</b><br>아날로그 디지털리즘 · 프로젝트 01',
+    search: '글자 찾기',
+    addFont: '폰트 넣기',
+    dropHint: 'OTF · TTF 파일을<br>여기에 끌어다 놓거나<br>눌러서 고르세요',
+    change: '바꾸기', noMatch: '덱에 없는 글자예요.',
+    pickType: '활자를<br>골라 주세요',
+    size: '크기', weight: '두께', dry: '잉크 빠짐', clear: '투명도', color: '색', face: '활자 면',
+    relief: '양각', intaglio: '음각',
+    flat: '평면', view3d: '3D',
+    a4p: 'A4 세로', a4l: 'A4 가로', square: '정사각', custom: '직접 입력',
+    resetView: '보기 처음으로', rotate90: '90° 회전',
+    addImage: '이미지 넣기…', imagePaper: '이미지', changeImage: '이미지 바꾸기',
+    imgFail: '이미지를 읽지 못했어요.',
+    newPrint: '새로찍기', export: '내보내기', about: '작품 설명',
+    exportTitle: '내보내기', save: '저장', cancel: '취소',
+    notePng: '한 장의 그림 · dpi 정보 포함',
+    noteSvg: '찍은 활자마다 따로 떨어진 그림 · 일러스트레이터에서 하나씩 옮길 수 있음',
+    notePdf: '실제 종이 크기(mm) 한 쪽 · 인쇄용',
+    note3d: '3D 각도 그대로 한 장 · 투명 배경',
+    exporting: '내보내는 중…', exported: '저장했어요', tooBig: '너무 커서 줄여서 저장',
+    view3dExport: '3D 각도 그대로 · 투명 배경',
+    confirmNew: '종이를 비우고 새로 찍을까요?\n한 번 찍은 활자는 되돌릴 수 없어요.',
+    only2d: '활자는 평면 모드에서만 찍을 수 있어요.',
+    drop: '여기에 놓으면 폰트·이미지를 불러옵니다',
+    analyzing: '분석 중…',
+    woff2: 'woff2는 지원하지 않아요. otf/ttf를 써 주세요.',
+    readFail: '폰트를 읽지 못했어요: ',
+    libFail: '폰트 분석 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.',
+    noGlyphs: '이 폰트에는 자모나 알파벳이 없어요.',
+    explain: EXPLAIN.ko,
+  },
+  en: {
+    title: 'type',
+    loading: 'Typesetting', loaded: 'Typeset',
+    appTitle: '<b>type</b><br>analogue digitalism · project no. 01',
+    search: 'Find letters',
+    addFont: 'Add font',
+    dropHint: 'Drop an OTF · TTF file<br>here, or click<br>to choose one',
+    change: 'Change', noMatch: 'Not in the deck.',
+    pickType: 'Pick<br>a type',
+    size: 'Size', weight: 'Weight', dry: 'Ink gaps', clear: 'Transp.', color: 'Color', face: 'Face',
+    relief: 'Relief', intaglio: 'Intaglio',
+    flat: 'Flat', view3d: '3D',
+    a4p: 'A4 portrait', a4l: 'A4 landscape', square: 'Square', custom: 'Custom',
+    resetView: 'Reset view', rotate90: 'Rotate 90°',
+    addImage: 'Add image…', imagePaper: 'Image', changeImage: 'Change image',
+    imgFail: 'Could not read the image.',
+    newPrint: 'New print', export: 'Export', about: 'About',
+    exportTitle: 'Export', save: 'Save', cancel: 'Cancel',
+    notePng: 'One image · with dpi info',
+    noteSvg: 'Each stamp as a separate image · move them one by one in Illustrator',
+    notePdf: 'One page at real paper size (mm) · for print',
+    note3d: 'One image at the 3D angle · transparent',
+    exporting: 'Exporting…', exported: 'Saved', tooBig: 'reduced, too large',
+    view3dExport: '3D angle · transparent',
+    confirmNew: 'Clear the paper and start a new print?\nStamped type cannot be undone.',
+    only2d: 'Type can only be stamped in flat mode.',
+    drop: 'Drop here to load a font or image',
+    analyzing: 'Analyzing…',
+    woff2: 'woff2 is not supported. Please use otf/ttf.',
+    readFail: 'Could not read the font: ',
+    libFail: 'Could not load the font parser. Please check your internet connection.',
+    noGlyphs: 'This font has no jamo or alphabet letters.',
+    explain: EXPLAIN.en,
+  },
+};
+let lang = 'ko';
+const t = key => I18N[lang][key];
+
+function setLang(next) {
+  lang = next === 'en' ? 'en' : 'ko';
+  root.lang = lang;
+  document.title = t('title');
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  $('desc').innerHTML = t('explain');
+  document.querySelectorAll('.lang-seg button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
+  updateImgOption();
+}
+document.querySelectorAll('#introScreen [data-lang], #app [data-lang]').forEach(btn => {
+  btn.addEventListener('click', () => setLang(btn.dataset.lang));
+});
+
+/* =====================================================================
+   0-1. 화면 맞추기 · 시작 화면 → 대기 화면(최소 5초) → 작업 화면
+   ===================================================================== */
+const INTRO_MIN_MS = 5000;
+let appStarted = false;
+
+/* 모바일 가로 (손가락 기기 + 가로 + 높이 600 미만 = 휴대폰을 눕힌 상태)
+   1440×900 배치를 그대로 줄이면 높이(약 390)에 맞추느라 43%까지 작아짐 → 따로 짠 배치(.mobile)를 씀
+   기준 크기 1000×480: 아래쪽 설명 줄(144)을 없애고 활자 설정을 2단으로 펼쳐서 세로 길이를 줄임 → 약 80%로 커짐 */
+const MOBILE_W = 1000, MOBILE_H = 480;
+function isMobileLandscape() {
+  const w = window.innerWidth, h = window.innerHeight;
+  return matchMedia('(pointer: coarse)').matches && w > h && h < 600;
+}
+function fitStage() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const desk = Math.min(w / 1440, h / 900);
+  const s = w <= 760 ? Math.min(w / 600, h / 900) : desk;    // 시작·대기 화면 배율 (그대로)
+  const mobile = isMobileLandscape();
+  root.classList.toggle('mobile', mobile);
+  if (!mobile) document.body.classList.remove('desc-open');
+  root.style.setProperty('--s', s);
+  root.style.setProperty('--m', mobile ? Math.min(w / MOBILE_W, h / MOBILE_H) : desk);
+}
+fitStage();
+// 외곽선 레이어(::before)에 쓸 글자
+document.querySelectorAll('.outlined').forEach(el => { el.dataset.t = el.textContent; });
+
+/* 대기 화면 칸 그리기: 금속활자 면(좌우 반전) · 활자 발 · 그림자 · 인쇄 자국
+   글자는 Pretendard 700을 통 글자(외곽선 없이)로. 칸마다 '보이는 중심'
+   = (잉크 바깥 상자의 가운데 + 잉크 무게 중심) ÷ 2 를 칸의 보이는 가운데(가로 58, 세로 56)에 맞춤 */
+const TILE = 116, TILE_K = 2;                    // 캔버스는 2배 해상도
+const INTRO_FONT = { ko: 0.68, en: 0.78 };       // 글자 크기 (칸 대비)
+function introGlyph(ch, s, px, mirror, weight = 700) {
+  const W = s * 2, tmp = document.createElement('canvas');
+  tmp.width = tmp.height = W;
+  const x = tmp.getContext('2d', { willReadFrequently: true });
+  x.font = `${weight} ${px}px Pretendard`; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  x.fillText(ch, W / 2, W * 0.65);
+  const d = x.getImageData(0, 0, W, W).data;
+  let x0 = W, y0 = W, x1 = -1, y1 = -1, sum = 0, sx = 0, sy = 0;
+  for (let i = 3, p = 0; i < d.length; i += 4, p++) {
+    const a = d[i];
+    if (!a) continue;
+    const px_ = p % W, py = (p / W) | 0;
+    sum += a; sx += a * px_; sy += a * py;
+    if (px_ < x0) x0 = px_; if (px_ > x1) x1 = px_;
+    if (py < y0) y0 = py; if (py > y1) y1 = py;
+  }
+  const out = document.createElement('canvas');
+  out.width = out.height = s;
+  if (!sum) return out;
+  const cx = ((x0 + x1 + 1) / 2 + sx / sum + 0.5) / 2;
+  const cy = ((y0 + y1 + 1) / 2 + sy / sum + 0.5) / 2;
+  const o = out.getContext('2d');
+  if (mirror) { o.translate(s, 0); o.scale(-1, 1); }      // 실제 금속활자처럼 좌우 반전
+  o.drawImage(tmp, s / 2 - cx, s * 56 / TILE - cy);
+  return out;
+}
+function tintCanvas(c, color) {
+  const g = c.getContext('2d');
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+async function buildIntroTiles() {
+  const tiles = [...document.querySelectorAll('#introScreen .tile')];
+  try { await document.fonts.load('700 80px Pretendard', tiles.map(t => t.dataset.ch).join('')); } catch {}
+  const S = TILE * TILE_K, bw = 10 * TILE_K, pad = 6 * TILE_K;
+  tiles.forEach((tile, n) => {
+    const ch = tile.dataset.ch, en = tile.classList.contains('en');   // 한국어 = 양각, 영어 = 음각
+    const px = S * INTRO_FONT[en ? 'en' : 'ko'];
+    // 금속활자 면 (renderSortFace와 같은 짜임: 테두리 + 좌우 반전 글자)
+    const face = document.createElement('canvas');
+    face.width = face.height = S; face.className = 't-front';
+    const f = face.getContext('2d');
+    f.fillStyle = '#000'; f.fillRect(0, 0, S, S);
+    if (!en) { f.fillStyle = '#fff'; f.fillRect(bw, bw, S - bw * 2, S - bw * 2); }
+    f.drawImage(tintCanvas(introGlyph(ch, S, px, true), en ? '#fff' : '#000'), 0, 0);
+    // 인쇄 자국: 양각 = 글자에 잉크 / 음각 = 몸체 전체에서 글자를 뺀 부분. 바로 읽히는 방향
+    const mask = document.createElement('canvas');
+    mask.width = mask.height = S + pad * 2;
+    const m = mask.getContext('2d', { willReadFrequently: true });
+    if (en) { m.fillRect(pad, pad, S, S); m.globalCompositeOperation = 'destination-out'; }
+    m.drawImage(introGlyph(ch, S, px, false), pad, pad);
+    const print = inkTexture(mask, S, { color: '#000', dry: en ? 26 : 8, rough: en ? 1 : 0.5 }, 20261206 + n * 977);
+    print.className = 't-print';
+    const shadow = document.createElement('div'); shadow.className = 't-shadow';
+    const sort = document.createElement('div'); sort.className = 't-sort';
+    const back = document.createElement('div'); back.className = 't-back';
+    const preview = document.createElement('canvas');                 // 뒷면에 비치는 찍힐 모습
+    preview.width = print.width; preview.height = print.height;
+    preview.getContext('2d').drawImage(print, 0, 0);
+    back.append(preview);
+    sort.append(face, back);
+    tile.replaceChildren(print, shadow, sort);
+  });
+}
+buildIntroTiles();
+
+/* 최초 접속 화면의 두 버튼도 대기 화면과 같은 '인쇄 자국'으로 (움직임 없이 질감만)
+   EN = 음각 (검정 면을 찍고 글자를 비움, 대기 화면 영어 칸과 같음)
+   한 = 양각 (Figma의 '한' 글자 모양(han.svg의 path)을 통으로 채워 찍음, 대기 화면 한글 칸과 같음) + 재단 표시
+   다 그리기 전까지는 원래 버튼 모양이 그대로 보임 (.printed가 붙으면 바뀜) */
+const HAN_PATH = 'M100.357 9.69011V43.7986H115.116V58.3103H100.357V94.6514H82.4963V9.69011H100.357ZM77.0389 21.101V34.9924H9.56608V21.101H34.3723V9.56608H52.2327V21.101H77.0389ZM43.3025 38.2172C59.9227 38.2172 71.5816 47.2715 71.5816 60.5428C71.5816 73.6901 59.9227 82.4963 43.3025 82.4963C26.6824 82.4963 14.7754 73.6901 14.8994 60.5428C14.7754 47.2715 26.6824 38.2172 43.3025 38.2172ZM43.3025 51.8607C36.7289 51.8607 32.2638 54.8374 32.2638 60.5428C32.2638 66.2483 36.7289 68.9769 43.3025 69.101C50.0002 68.9769 54.5893 66.2483 54.5893 60.5428C54.5893 54.8374 50.0002 51.8607 43.3025 51.8607ZM104.078 107.303V121.566H25.6901V88.0777H43.5506V107.303H104.078Z';
+const LANG_BTN = 252, HAN_SCALE = 1.18;
+async function buildLangPrints() {
+  try { await document.fonts.load('800 130px Pretendard', 'EN'); } catch {}
+  const K = 2, S = LANG_BTN * K, pad = Math.round(S * INK_PAD);
+  for (const btn of document.querySelectorAll('#langScreen .lang-btn')) {
+    const en = btn.classList.contains('en');
+    const mask = document.createElement('canvas');
+    mask.width = mask.height = S + pad * 2;
+    const m = mask.getContext('2d', { willReadFrequently: true });
+    if (en) {
+      m.fillRect(pad, pad, S, S);
+      m.globalCompositeOperation = 'destination-out';
+      m.drawImage(introGlyph('EN', S, 130 * K, false, 800), pad, pad);
+    } else {
+      // 글자 상자 가운데(62.3, 65.6)를 버튼 가운데에
+      m.translate(pad + S / 2, pad + S / 2);
+      m.scale(K * HAN_SCALE, K * HAN_SCALE);
+      m.translate(-62.34, -65.57);
+      m.fill(new Path2D(HAN_PATH));
+    }
+    const print = inkTexture(mask, S, en ? { color: '#000', dry: 26 } : { color: '#000', dry: 8, rough: 0.5 },
+      en ? 20261207 : 20261208);
+    print.className = 'lang-print';
+    const o = pad / K;
+    Object.assign(print.style, { left: -o + 'px', top: -o + 'px', width: LANG_BTN + o * 2 + 'px', height: LANG_BTN + o * 2 + 'px' });
+    btn.append(print);
+    btn.classList.add('printed');
+  }
+}
+buildLangPrints();
+
+/* 모바일(손가락 기기): 언어를 고르는 순간 전체 화면으로 바꾸고 가로로 잠금 (안드로이드 크롬 등)
+   아이폰 사파리처럼 지원하지 않으면 조용히 넘어가고, 세로일 때는 .rotate-hint 안내가 대신 막아 줌
+   (전체 화면·방향 잠금은 사용자가 누른 순간에만 허용되므로 클릭 처리 안에서 바로 호출) */
+function lockLandscape() {
+  if (!matchMedia('(pointer: coarse)').matches) return;
+  const el = document.documentElement;
+  const fs = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!fs || document.fullscreenElement) return;
+  try {
+    Promise.resolve(fs.call(el, { navigationUI: 'hide' }))
+      .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
+      .catch(() => {});
+  } catch {}
+}
+document.querySelectorAll('#langScreen [data-lang]').forEach(btn => {
+  btn.addEventListener('click', () => { lockLandscape(); setLang(btn.dataset.lang); showIntro(); });
+});
+
+/* 조판 진행: 활자가 다 앉은 뒤(SET_MS)부터 최소 대기 시간까지 진행이 차오름
+   진행이 한 칸 찰 때마다 다음 활자가 찍힘. 마지막 활자는 실제 준비(폰트 분석 도구·글꼴)가
+   끝나야만 찍힘 → 준비가 늦으면 선은 95%에서, 활자는 마지막 하나 앞에서 기다림 */
+const SET_MS = 900;
+function showIntro() {
+  $('langScreen').hidden = true;
+  $('introScreen').hidden = false;
+  let ready = false;
+  appReady().then(() => { ready = true; });
+  const t0 = performance.now();
+  (function tick() {
+    const p = Math.min(1, Math.max(0, (performance.now() - t0 - SET_MS) / (INTRO_MIN_MS - SET_MS)));
+    const shown = ready ? p : Math.min(p, 0.95);
+    renderProgress(shown);
+    if (shown >= 1) setTimeout(startApp, 820);          // 마지막 활자가 찍히고 떠나는 걸 보여 준 뒤 (.78초)
+    else requestAnimationFrame(tick);
+  })();
+}
+// 언어별 칸을 찍는 순서(--i)대로 한 번만 모아 둠 (진행 표시는 매 프레임 불리므로)
+const INTRO_TILES = Object.fromEntries(['ko', 'en'].map(cls => [cls,
+  [...document.querySelectorAll(`#introScreen .tile.${cls}`)]
+    .sort((a, b) => a.style.getPropertyValue('--i') - b.style.getPropertyValue('--i'))]));
+function renderProgress(p) {
+  $('loadBar').style.width = p * 100 + '%';
+  for (const [cls, tiles] of Object.entries(INTRO_TILES)) {
+    const n = tiles.length;
+    const k = p >= 1 ? n : Math.min(n - 1, Math.floor(p * n));   // 마지막 하나는 완료될 때만
+    tiles.forEach((el, i) => el.classList.toggle('inked', i < k));
+    if (cls === lang) {
+      $('loadLabel').textContent = t(p >= 1 ? 'loaded' : 'loading');
+      $('loadCount').textContent = `${k} / ${n}`;
+    }
+  }
+}
+function appReady() {
+  const parser = new Promise(resolve => {
+    const t0 = Date.now();
+    (function check() {
+      if (window.opentype || Date.now() - t0 > 20000) resolve();
+      else setTimeout(check, 100);
+    })();
+  });
+  return Promise.all([parser, document.fonts ? document.fonts.ready : null]);
+}
+function startApp() {
+  const intro = $('introScreen');
+  appStarted = true;
+  layoutAll();
+  if (intro.hidden) return;
+  // 준비 끝: 재단 표시가 사라지고 인쇄된 낱말만 잠깐 남은 뒤 → 작업 화면으로 넘어감
+  intro.classList.add('ready');
+  setTimeout(() => {
+    intro.classList.add('fade-out');
+    intro.addEventListener('transitionend', () => { intro.hidden = true; }, { once: true });
+    setTimeout(() => { intro.hidden = true; }, 600);
+  }, 420);
+}
+
+/* =====================================================================
+   1. 폰트 넣기
+   ===================================================================== */
+/* 휴대폰·태블릿: 파일 고르기 창이 확장자(.otf 등)를 몰라서 폰트 파일을 흐리게 막아 버리는 경우가 많음
+   (안드로이드는 폰트를 'application/octet-stream'으로 봄) → 손가락 기기에서는 거르지 않고 모든 파일을 보여 줌.
+   폰트가 아닌 파일은 읽을 때 걸러서 안내함 (loadFontFile) */
+if (matchMedia('(pointer: coarse)').matches) $('fontInput').removeAttribute('accept');
+$('fontInput').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (file) loadFontFile(file);
+  e.target.value = '';
+});
+
+let dragDepth = 0;
+window.addEventListener('dragenter', e => {
+  if (!appStarted || ![...e.dataTransfer.types].includes('Files')) return;
+  e.preventDefault(); dragDepth++; document.body.classList.add('dragging-file');
+});
+window.addEventListener('dragleave', () => {
+  if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging-file'); }
+});
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging-file');
+  const file = e.dataTransfer.files[0];
+  if (!file || !appStarted) return;
+  if (/^image\//.test(file.type)) loadPaperImage(file);   // 이미지는 종이로, 나머지는 폰트로
+  else loadFontFile(file);
+});
+
+async function loadFontFile(file) {
+  if (/\.woff2$/i.test(file.name)) { toast(t('woff2')); return; }
+  if (!window.opentype) { toast(t('libFail')); return; }
+  const prevName = $('fontName').textContent;
+  $('fontName').textContent = t('analyzing');
+  try {
+    const font = opentype.parse(await file.arrayBuffer());
+    const deck = buildDeck(font);
+    if (!deck.length) { $('fontName').textContent = prevName; toast(t('noGlyphs')); return; }
+    state.font = font;
+    state.fontName = (font.names.fullName && (font.names.fullName.ko || font.names.fullName.en))
+                     || file.name.replace(/\.[^.]+$/, '');
+    state.deck = deck;
+    state.selected = null;
+    $('fontName').textContent = $('fontName').title = state.fontName;
+    $('deckDrop').hidden = true;
+    $('deckHead').hidden = false;
+    $('deckScroll').hidden = false;
+    $('searchInput').disabled = false;
+    $('searchInput').value = '';
+    applySearch();
+    updatePreview();
+  } catch (err) {
+    console.error(err);
+    $('fontName').textContent = prevName;
+    toast(t('readFail') + err.message);
+  }
+}
+
+/* =====================================================================
+   2. 활자덱 만들기
+      한글 폰트 → 자음 · 모음 · 문장부호 / 영문 폰트 → 알파벳 · 문장부호
+   ===================================================================== */
+const KO_CONS = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const KO_VOW  = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅛㅜㅠㅡㅣ';
+const LATIN   = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+const DIGITS  = '0123456789';
+// 문장부호: ASCII 문장부호 + 자주 쓰는 따옴표·말줄임표·가운뎃점·한중일 문장부호
+const PUNCT = [
+  ...[...Array(94)].map((_, i) => String.fromCharCode(0x21 + i)).filter(ch => /\p{P}/u.test(ch)),
+  ...[0xB7, 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2026, 0x3001, 0x3002, 0x300C, 0x300D, 0x300E, 0x300F]
+      .map(c => String.fromCharCode(c)),
+];
+const hasChar = (font, ch) => font.charToGlyphIndex(ch) > 0;
+
+function buildDeck(font) {
+  const isKo = hasChar(font, 'ㄱ') && hasChar(font, 'ㅏ');
+  const letters = isKo ? [...KO_CONS, ...KO_VOW] : [...LATIN];
+  return [...letters, ...DIGITS, ...PUNCT]
+    .filter(ch => hasChar(font, ch))
+    .map(ch => ({ ch, glyph: font.charToGlyph(ch) }));
+}
+
+/* 찾기: 완성형 한글은 자모로 풀어서 찾음 (활자 → ㅎ ㅗ ㅏ ㄹ ㅈ ㅏ) */
+const CHO  = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'];
+const JUNG = [...'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ'];
+const JONG = ['', ...'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'];
+const SPLIT = {
+  'ㅘ': 'ㅗㅏ', 'ㅙ': 'ㅗㅐ', 'ㅚ': 'ㅗㅣ', 'ㅝ': 'ㅜㅓ', 'ㅞ': 'ㅜㅔ', 'ㅟ': 'ㅜㅣ', 'ㅢ': 'ㅡㅣ',
+  'ㄳ': 'ㄱㅅ', 'ㄵ': 'ㄴㅈ', 'ㄶ': 'ㄴㅎ', 'ㄺ': 'ㄹㄱ', 'ㄻ': 'ㄹㅁ', 'ㄼ': 'ㄹㅂ',
+  'ㄽ': 'ㄹㅅ', 'ㄾ': 'ㄹㅌ', 'ㄿ': 'ㄹㅍ', 'ㅀ': 'ㄹㅎ', 'ㅄ': 'ㅂㅅ',
+};
+const splitJamo = ch => [...(SPLIT[ch] || ch)];
+function toSorts(text) {
+  const out = [];
+  for (const ch of text) {
+    const code = ch.codePointAt(0);
+    if (code >= 0xAC00 && code <= 0xD7A3) {
+      const i = code - 0xAC00;
+      out.push(CHO[Math.floor(i / 588)], ...splitJamo(JUNG[Math.floor((i % 588) / 28)]));
+      if (i % 28) out.push(...splitJamo(JONG[i % 28]));
+    } else if (!/\s/.test(ch)) {
+      out.push(...splitJamo(ch));
+    }
+  }
+  return out;
+}
+
+function applySearch() {
+  const q = $('searchInput').value;
+  if (!q.trim()) {
+    state.list = state.deck;
+  } else {
+    const byChar = new Map(state.deck.map(item => [item.ch, item]));
+    state.list = [...new Set(toSorts(q))].map(ch => byChar.get(ch)).filter(Boolean);
+  }
+  $('deckNone').hidden = state.list.length > 0;
+  renderDeck();
+}
+$('searchInput').addEventListener('input', applySearch);
+
+/* =====================================================================
+   3. 활자 그리기
+   ===================================================================== */
+// 글자 모양(검정) 마스크. weight > 0 이면 굵게, < 0 이면 가늘게
+function glyphMask(glyph, size, { mirror = false, weight = 0 } = {}) {
+  const s = Math.max(1, Math.ceil(size));
+  const c = document.createElement('canvas');
+  c.width = c.height = s;
+  const ctx = c.getContext('2d');
+  const font = state.font;
+  const asc = font.ascender, desc = font.descender;
+  const bodyUnits = asc - desc || font.unitsPerEm;
+  const scale = (s * FACE_PAD) / bodyUnits;
+  const top = (s - bodyUnits * scale) / 2;
+  const path = new Path2D(glyph.getPath(
+    (s - glyph.advanceWidth * scale) / 2, top + asc * scale, scale * font.unitsPerEm
+  ).toPathData(2));
+
+  if (mirror) { ctx.translate(s, 0); ctx.scale(-1, 1); }   // 실제 금속활자처럼 좌우 반전
+  ctx.fillStyle = ctx.strokeStyle = '#000';
+  ctx.fill(path);
+  if (weight) {
+    ctx.lineWidth = Math.abs(weight) * s * 0.008;
+    ctx.lineJoin = 'round';
+    if (weight < 0) ctx.globalCompositeOperation = 'destination-out';
+    ctx.stroke(path);
+  }
+  return c;
+}
+
+/* ─── 잉크 질감 ───────────────────────────────────────────────
+   옛 금속활자 인쇄본처럼:
+   ① 가장자리가 고르지 않게 번지고 갉아먹힌 듯 거침 (경계를 흐린 뒤 잡음으로 다시 자름)
+   ② 잉크가 고르게 묻지 않아 군데군데 통째로 빠진 자리 (낮은 주파수 잡음 + 마른 붓 같은 거친 경계)
+   ③ 글자 밖으로 튄 작은 잉크 점, 종이 섬유 때문에 생긴 아주 작은 흰 구멍
+   같은 seed면 언제 그려도 같은 모양 */
+const INK_PAD = 0.05;   // 번짐이 들어갈 여백 (활자 크기 대비)
+
+function hash2(x, y, seed) {
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function valueNoise(x, y, seed) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi, seed), b = hash2(xi + 1, yi, seed);
+  const c = hash2(xi, yi + 1, seed), d = hash2(xi + 1, yi + 1, seed);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function fbm(x, y, seed, octaves) {
+  let sum = 0, amp = 0.5, freq = 1, norm = 0;
+  for (let i = 0; i < octaves; i++) {
+    sum += amp * valueNoise(x * freq, y * freq, seed + i * 101);
+    norm += amp; amp *= 0.5; freq *= 2;
+  }
+  return sum / norm;
+}
+function boxBlur(src, S, r) {
+  const tmp = new Float32Array(S * S), out = new Float32Array(S * S), w = 2 * r + 1;
+  for (let y = 0; y < S; y++) {
+    let acc = 0;
+    for (let x = -r; x <= r; x++) acc += src[y * S + Math.min(S - 1, Math.max(0, x))];
+    for (let x = 0; x < S; x++) {
+      tmp[y * S + x] = acc / w;
+      acc += src[y * S + Math.min(S - 1, x + r + 1)] - src[y * S + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < S; x++) {
+    let acc = 0;
+    for (let y = -r; y <= r; y++) acc += tmp[Math.min(S - 1, Math.max(0, y)) * S + x];
+    for (let y = 0; y < S; y++) {
+      out[y * S + x] = acc / w;
+      acc += tmp[Math.min(S - 1, y + r + 1) * S + x] - tmp[Math.max(0, y - r) * S + x];
+    }
+  }
+  return out;
+}
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+function hexToRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [n >> 16 & 255, n >> 8 & 255, n & 255];
+}
+
+// 잉크가 묻는 모양 (여백 포함). 양각: 글자 / 음각: 몸체 전체에서 글자를 뺀 부분
+function inkMask(glyph, size, { mode, weight }) {
+  const s = Math.max(1, Math.round(size));
+  const pad = Math.round(s * INK_PAD);
+  const c = document.createElement('canvas');
+  c.width = c.height = s + pad * 2;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const g = glyphMask(glyph, s, { weight });
+  if (mode === 'intaglio') {
+    ctx.fillRect(pad, pad, s, s);
+    ctx.globalCompositeOperation = 'destination-out';
+  }
+  ctx.drawImage(g, pad, pad);
+  return c;
+}
+
+// 찍힌 모습 (질감 포함). 돌려주는 캔버스는 크기 × (1 + 2·INK_PAD)
+function inkImpression(glyph, size, opts, seed) {
+  return inkTexture(inkMask(glyph, size, opts), size, opts, seed);
+}
+// 잉크 모양 캔버스(c, 정사각·여백 포함)에 질감을 입힘. size = 활자 크기(질감 크기의 기준)
+// 대기 화면 인쇄 자국도 이 함수로 그림 → 작업 화면에서 찍은 자국과 같은 질감
+function inkTexture(c, size, opts, seed) {
+  const S = c.width, N = S * S, s = Math.max(1, size);
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const img = ctx.getImageData(0, 0, S, S), d = img.data;
+
+  const A = new Float32Array(N);
+  for (let i = 0; i < N; i++) A[i] = d[i * 4 + 3] / 255;
+  const r = Math.max(1, Math.round(s * 0.012));
+  const B = boxBlur(boxBlur(A, S, r), S, r);
+
+  const rand = mulberry32(seed);
+  const sd = seed % 100003;
+  // 잉크 빠짐 정도 (0이면 가장자리만 거칠고 안은 꽉 찬 색). 같은 값이어도 찍을 때마다 조금씩 다름
+  const amt = clamp01((opts.dry ?? 40) / 100);
+  const rough = opts.rough ?? 1;     // 가장자리 거칠기 배율 (작업 화면 = 1, 대기 화면 한글 = 더 부드럽게)
+  const dryLevel = 0.04 + amt * 0.5 + (rand() - 0.5) * 0.08 * amt;
+  const fe = s * 0.035, fd = s * 0.2, fm = s * 0.09;  // 가장자리 / 빠진 자리 / 농도 잡음의 크기
+  // 잉크가 빠진 자리는 한 방향으로 길게 끌린 결 (방향은 찍을 때마다 다름)
+  const dirA = rand() * Math.PI, dc = Math.cos(dirA), ds = Math.sin(dirA);
+  const out = new Float32Array(N);
+
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = y * S + x, b = B[i];
+      if (b < 0.03) continue;
+      const edge = fbm(x / fe, y / fe, sd, 3);
+      const grit = valueNoise(x / 1.4, y / 1.4, sd + 31);
+      // ① 거친 가장자리
+      let a = clamp01(((b + (edge - 0.5) * 0.7 * rough + (grit - 0.5) * 0.24 * rough) - 0.5) * 5 + 0.5);
+      if (a <= 0) continue;
+      if (amt > 0) {
+        // ② 잉크가 빠진 자리 (경계는 마른 붓처럼 지글지글)
+        const along = (x * dc + y * ds) / (fd * 2.2), across = (-x * ds + y * dc) / (fd * 0.6);
+        const dry = fbm(along, across, sd + 7, 3) + (grit - 0.5) * 0.22 + (edge - 0.5) * 0.12;
+        a *= 0.05 + 0.95 * clamp01((dry - dryLevel) / 0.08 + 0.5);
+        // 잉크 농도의 미세한 차이
+        a *= 1 - 0.32 * amt * (1 - fbm(x / fm, y / fm, sd + 3, 2));
+        // ③ 종이 섬유 때문에 생긴 작은 흰 구멍
+        if (hash2(x, y, sd + 5) > 1 - 0.012 * amt) a *= 0.2;
+      }
+      out[i] = a;
+    }
+  }
+  // ③ 글자 밖으로 튄 잉크 점
+  const specks = Math.round(N / 3000 * rough);
+  for (let k = 0; k < specks; k++) {
+    const cx = rand() * S, cy = rand() * S;
+    const b = B[(cy | 0) * S + (cx | 0)];
+    if (b < 0.04 || b > 0.4) continue;
+    const rr = 0.6 + rand() * s * 0.007, rr2 = rr * rr;
+    for (let y = Math.max(0, cy - rr | 0); y <= Math.min(S - 1, cy + rr); y++)
+      for (let x = Math.max(0, cx - rr | 0); x <= Math.min(S - 1, cx + rr); x++)
+        if ((x - cx) ** 2 + (y - cy) ** 2 <= rr2) out[y * S + x] = Math.max(out[y * S + x], 0.9);
+  }
+
+  const [R, G, Bl] = hexToRgb(opts.color);
+  for (let i = 0; i < N; i++) {
+    d[i * 4] = R; d[i * 4 + 1] = G; d[i * 4 + 2] = Bl;
+    d[i * 4 + 3] = out[i] * 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+// 금속 활자 면 (손에 들었을 때 앞면): 몸체 + 좌우 반전된 글자
+function renderSortFace(glyph, size) {
+  const s = Math.max(1, Math.round(size));
+  const c = document.createElement('canvas');
+  c.width = c.height = s;
+  const ctx = c.getContext('2d');
+  const intaglio = state.mode === 'intaglio';
+  const bw = Math.max(1, s * 5 / 57);                 // 덱의 활자와 같은 테두리 비율
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, s, s);
+  if (!intaglio) { ctx.fillStyle = '#fff'; ctx.fillRect(bw, bw, s - bw * 2, s - bw * 2); }
+  const inner = Math.round(s - bw * 2);
+  const g = glyphMask(glyph, inner, { mirror: true, weight: state.weight });
+  const gctx = g.getContext('2d');
+  gctx.globalCompositeOperation = 'source-in';
+  gctx.fillStyle = intaglio ? '#fff' : '#000';
+  gctx.fillRect(0, 0, inner, inner);
+  ctx.drawImage(g, bw, bw);
+  return c;
+}
+
+/* 활자덱 그리기 (휠로 위아래 이동은 브라우저 기본 스크롤) */
+function renderDeck() {
+  const grid = $('deckGrid');
+  grid.innerHTML = '';
+  $('deckZone').classList.toggle('intaglio', state.mode === 'intaglio');
+  if (!state.font) return;
+  const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
+  const cell = (grid.clientWidth - gap * 3) / 4;
+  const border = parseFloat(getComputedStyle(root).getPropertyValue('--m')) * 5;
+  const inner = Math.max(8, cell - border * 2);
+  const dpr = window.devicePixelRatio || 1;
+  const glyphColor = state.mode === 'intaglio' ? '#fff' : '#000';
+
+  for (const item of state.list) {
+    const el = document.createElement('div');
+    el.className = 'block';
+    el.title = item.ch;
+    if (state.selected && state.selected.ch === item.ch) el.classList.add('selected');
+    const c = document.createElement('canvas');
+    c.width = c.height = Math.round(inner * dpr);
+    const ctx = c.getContext('2d');
+    ctx.drawImage(glyphMask(item.glyph, c.width, { mirror: true, weight: state.weight }), 0, 0);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = glyphColor; ctx.fillRect(0, 0, c.width, c.height);
+    el.appendChild(c);
+    el.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || drag || el.classList.contains('taken')) return;
+      selectItem(item, el);
+      startDrag(e, item, el);
+    });
+    grid.appendChild(el);
+  }
+}
+
+/* 고른 활자 미리보기 (찍혔을 때 모습) — 여기서 끌어도 찍을 수 있음 */
+function updatePreview() {
+  const box = $('preview'), c = $('previewCanvas');
+  const ready = !!(state.font && state.selected);
+  box.classList.toggle('ready', ready);
+  $('previewEmpty').hidden = ready;
+  const dpr = window.devicePixelRatio || 1;
+  c.width = c.height = Math.max(1, Math.round(box.clientWidth * dpr));
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+  if (!ready) return;
+  // 종이에 찍혔을 때 화면에서 보일 크기 그대로. 사각형보다 크면 가운데 기준으로 넘친 부분은 잘림
+  const opts = { ...state, dry: state.dry[state.mode] };
+  const key = [state.selected.ch, state.size, state.mode, state.weight, opts.dry, state.color, state.fontName].join('|');
+  if (previewCache.key !== key) {
+    // 종이와 같은 해상도(활자 크기 px)로 한 번만 만들고, 확대·축소할 때는 다시 쓰기만 함
+    previewCache = { key, ink: inkImpression(state.selected.glyph, state.size, opts, 20261202) };
+  }
+  const k = state.b * state.zoom * dpr;              // 종이 1px → 미리보기 캔버스 px
+  const ink = previewCache.ink, w = ink.width * k, s = state.size * k;
+  const cx = c.width / 2, cy = c.height / 2;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.globalAlpha = 1 - state.clear / 100;          // 투명도
+  ctx.drawImage(ink, cx - w / 2, cy - w / 2, w, w);
+  ctx.globalAlpha = 1;
+  // 활자 몸체 범위 (옅은 점선)
+  ctx.setLineDash([3 * dpr, 3 * dpr]);
+  ctx.strokeStyle = 'rgba(0,0,0,.25)';
+  ctx.lineWidth = dpr;
+  ctx.strokeRect(cx - s / 2, cy - s / 2, s, s);
+}
+let previewCache = { key: null, ink: null };
+$('preview').addEventListener('pointerdown', e => {
+  if (e.button === 0 && state.font && state.selected) startDrag(e, state.selected, $('preview'));
+});
+
+function selectItem(item, el) {
+  state.selected = item;
+  document.querySelectorAll('.block.selected').forEach(b => b.classList.remove('selected'));
+  if (el) el.classList.add('selected');
+  updatePreview();
+}
+
+/* =====================================================================
+   4. 활자 설정 (크기 · 두께 · 색 · 양각/음각)
+   ===================================================================== */
+$('sizeInput').addEventListener('input', e => {
+  state.size = +e.target.value; $('sizeOut').textContent = state.size;
+  updatePreview();
+});
+$('dryInput').addEventListener('input', e => {
+  state.dry[state.mode] = +e.target.value;
+  $('dryOut').textContent = e.target.value;
+  updatePreview();
+});
+$('clearInput').addEventListener('input', e => {
+  state.clear = +e.target.value;
+  $('clearOut').textContent = e.target.value;
+  updatePreview();
+});
+function syncDrySlider() {
+  $('dryInput').value = state.dry[state.mode];
+  $('dryOut').textContent = state.dry[state.mode];
+}
+$('weightInput').addEventListener('input', e => {
+  state.weight = +e.target.value;
+  $('weightOut').textContent = state.weight > 0 ? '+' + state.weight : state.weight;
+  renderDeck(); updatePreview();
+});
+// 색: 고르는 칸 하나 + 찍을 때 썼던 색이 빈 칸에 차례로 쌓임 (최대 7개)
+const RECENT_MAX = 7;
+function setColor(color) {
+  state.color = color.toLowerCase();
+  $('inkInput').value = state.color;
+  renderSwatches();
+  updatePreview();
+}
+function rememberColor(color) {
+  color = color.toLowerCase();
+  state.recent = [color, ...state.recent.filter(c => c !== color)].slice(0, RECENT_MAX);
+  renderSwatches();
+}
+function renderSwatches() {
+  const box = $('swatches');
+  box.querySelectorAll('button').forEach(b => b.remove());
+  for (const color of state.recent) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.background = color;
+    b.title = color;
+    b.addEventListener('click', () => setColor(color));
+    box.appendChild(b);
+  }
+  // 지금 색과 같은 칸 표시 (같은 색이 최근 칸에 있으면 그 칸, 아니면 고르는 칸)
+  const match = [...box.querySelectorAll('button')].find(b => b.title === state.color);
+  box.querySelectorAll('.on').forEach(x => x.classList.remove('on'));
+  (match || $('inkInput')).classList.add('on');
+}
+$('inkInput').addEventListener('input', e => setColor(e.target.value));
+document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => {
+  state.mode = b.dataset.mode;
+  document.querySelectorAll('#modeSeg button').forEach(x => x.classList.toggle('on', x === b));
+  syncDrySlider();
+  renderDeck(); updatePreview();
+}));
+
+/* =====================================================================
+   5. 종이 보기 — 휠: 확대·축소 / 왼쪽 드래그: 회전 / 평면 · 3D
+      손을 뗀 자리에서 그대로 멈춤 (관성 없음)
+   ===================================================================== */
+const zone = $('paperZone'), sheet = $('sheet'), paper = $('paper');
+const pctx = paper.getContext('2d');
+
+function applyView() {
+  sheet.style.transform =
+    `translate(${state.panX}px, ${state.panY}px) rotateX(${state.rx}deg) rotateY(${state.ry}deg) rotateZ(${state.rz}deg) scale(${state.zoom})`;
+}
+
+// 종이를 구역 안에 꽉 맞춘 기본 크기 (긴 쪽 변이 그리드 선에 닿음)
+function layoutSheet() {
+  const zw = zone.clientWidth, zh = zone.clientHeight;
+  state.b = Math.max(0.01, Math.min(zw / state.W, zh / state.H));
+  const w = state.W * state.b, h = state.H * state.b;
+  sheet.style.width = w + 'px';
+  sheet.style.height = h + 'px';
+  sheet.style.marginLeft = -w / 2 + 'px';
+  sheet.style.marginTop = -h / 2 + 'px';
+  applyView();
+  updatePreview();
+}
+
+function animateView() {
+  sheet.classList.add('animate');
+  applyView();
+  setTimeout(() => sheet.classList.remove('animate'), 520);
+}
+
+function setViewMode(is3d) {
+  state.is3d = is3d;
+  if (is3d) {
+    if (!state.rx && !state.ry) { state.rx = 35; state.ry = -20; }   // 3D로 들어가면 살짝 기울여 보여줌
+  } else {
+    state.rx = 0; state.ry = 0;
+  }
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', (b.dataset.view === '3d') === is3d));
+  animateView();
+}
+document.querySelectorAll('#viewSeg button').forEach(b => b.addEventListener('click', () => setViewMode(b.dataset.view === '3d')));
+
+$('resetView').addEventListener('click', () => {
+  state.zoom = 1; state.panX = 0; state.panY = 0; state.rz = 0;
+  state.rx = state.is3d ? 35 : 0; state.ry = state.is3d ? -20 : 0;
+  animateView();
+  updatePreview();
+});
+
+// 90° 회전: 시계 방향으로 다음 90° 칸에 맞춤 (드래그로 비스듬히 돌려 둔 상태면 가장 가까운 칸 기준)
+$('rotate90').addEventListener('click', () => {
+  state.rz = Math.round(state.rz / 90) * 90 + 90;
+  animateView();
+});
+
+// 휠: 마우스가 가리키는 지점을 기준으로 확대·축소 (평면 · 3D 모두)
+// 마우스 아래 종이 위의 점을 찾고(원근 포함), 확대 뒤에도 그 점이 마우스 아래 남도록 이동값을 다시 계산
+function zoomAt(px, py, z1) {
+  const z0 = state.zoom;
+  const r = zone.getBoundingClientRect();
+  const wx = px - (r.left + r.width / 2), wy = py - (r.top + r.height / 2);
+  const dist = parseFloat(getComputedStyle(zone).perspective) || 1e9;
+  const M = new DOMMatrix(`rotateX(${state.rx}deg) rotateY(${state.ry}deg) rotateZ(${state.rz}deg) scale(${z0})`);
+  const a = M.transformPoint(new DOMPoint(1, 0, 0)), b = M.transformPoint(new DOMPoint(0, 1, 0));
+  // 화면 점 (wx, wy)에 투영되는 종이 위의 점 (u, v) 구하기
+  const a11 = a.x * dist + wx * a.z, a12 = b.x * dist + wx * b.z, c1 = (wx - state.panX) * dist;
+  const a21 = a.y * dist + wy * a.z, a22 = b.y * dist + wy * b.z, c2 = (wy - state.panY) * dist;
+  const det = a11 * a22 - a12 * a21;
+  state.zoom = z1;
+  if (Math.abs(det) > 1e-9) {
+    const u = (c1 * a22 - a12 * c2) / det, v = (a11 * c2 - c1 * a21) / det;
+    const k = z1 / z0;
+    const X = (a.x * u + b.x * v) * k, Y = (a.y * u + b.y * v) * k, Z = (a.z * u + b.z * v) * k;
+    const f = (dist - Z) / dist;
+    state.panX = wx * f - X;
+    state.panY = wy * f - Y;
+  }
+  applyView();
+  updatePreview();          // 미리보기도 종이 배율을 따라감
+}
+zone.addEventListener('wheel', e => {
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;   // 줄·페이지 단위 휠 보정
+  const z1 = Math.min(8, Math.max(0.2, state.zoom * Math.exp(-e.deltaY * unit * 0.0015)));
+  zoomAt(e.clientX, e.clientY, z1);
+}, { passive: false });
+
+// 왼쪽 드래그: 평면은 종이 중심을 축으로 360° 회전, 3D는 상하좌우로 자유 회전
+let rot = null;
+function sheetCenter() {
+  const r = zone.getBoundingClientRect();
+  return { x: r.left + r.width / 2 + state.panX, y: r.top + r.height / 2 + state.panY };
+}
+/* 터치: 두 손가락 = 확대·축소 + 옮기기 (+ 평면에서는 돌리기)
+   손가락 사이가 벌어지면 확대, 두 손가락의 가운데가 움직이면 종이도 따라 움직이고,
+   두 손가락을 비틀면 평면 종이가 그 가운데를 축으로 돌아감 (3D에서는 확대·옮기기만)
+   두 손가락을 쓴 뒤에는 모든 손가락을 뗄 때까지 한 손가락 회전을 쉼 (종이가 튀지 않게) */
+const touches = new Map();
+let pinch = null, pinchLock = false;
+function pinchInfo() {
+  const [a, b] = [...touches.values()];
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(b.x - a.x, b.y - a.y) || 1, a: Math.atan2(b.y - a.y, b.x - a.x) };
+}
+function movePinch() {
+  const p = pinchInfo(), q = pinch;
+  // ① 확대: 이전 가운데 아래의 종이 점이 그 자리에 남도록
+  zoomAt(q.x, q.y, Math.min(8, Math.max(0.2, state.zoom * p.d / q.d)));
+  // ② 옮기기: 가운데가 움직인 만큼
+  state.panX += p.x - q.x;
+  state.panY += p.y - q.y;
+  // ③ 돌리기 (평면): 새 가운데를 축으로 → 종이 중심도 그 축을 따라 돌아감
+  if (!state.is3d) {
+    let da = p.a - q.a;
+    if (da > Math.PI) da -= Math.PI * 2;
+    if (da < -Math.PI) da += Math.PI * 2;
+    const c = sheetCenter(), vx = c.x - p.x, vy = c.y - p.y;
+    const cos = Math.cos(da), sin = Math.sin(da);
+    state.panX += vx * cos - vy * sin - vx;
+    state.panY += vx * sin + vy * cos - vy;
+    state.rz += da * 180 / Math.PI;
+  }
+  pinch = p;
+  applyView();
+  updatePreview();
+}
+function liftTouch(e) {
+  if (!touches.delete(e.pointerId)) return;
+  if (pinch && touches.size < 2) { pinch = null; pinchLock = true; }
+  if (!touches.size) pinchLock = false;
+}
+
+zone.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || drag || e.target.closest('#paperTools')) return;
+  e.preventDefault();
+  try { zone.setPointerCapture(e.pointerId); } catch {}   // 이미 끝난 손가락이면 무시
+  if (e.pointerType === 'touch') {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size >= 2) {                       // 두 번째 손가락: 회전을 멈추고 두 손가락 모드로
+      endRotate();
+      if (touches.size === 2) pinch = pinchInfo();
+      return;
+    }
+    if (pinchLock) return;
+  }
+  const c = sheetCenter();
+  rot = { x: e.clientX, y: e.clientY, a: Math.atan2(e.clientY - c.y, e.clientX - c.x) };
+  zone.classList.add('rotating');
+});
+zone.addEventListener('pointermove', e => {
+  if (touches.has(e.pointerId)) {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch) { movePinch(); return; }
+  }
+  if (!rot) return;
+  if (state.is3d) {
+    state.ry += (e.clientX - rot.x) * 0.4;
+    state.rx -= (e.clientY - rot.y) * 0.4;
+  } else {
+    const c = sheetCenter();
+    const a = Math.atan2(e.clientY - c.y, e.clientX - c.x);
+    let da = a - rot.a;
+    if (da > Math.PI) da -= Math.PI * 2;
+    if (da < -Math.PI) da += Math.PI * 2;
+    state.rz += da * 180 / Math.PI;
+    rot.a = a;
+  }
+  rot.x = e.clientX; rot.y = e.clientY;
+  applyView();
+});
+function endRotate() { rot = null; zone.classList.remove('rotating'); }
+zone.addEventListener('pointerup', e => { liftTouch(e); endRotate(); });
+zone.addEventListener('pointercancel', e => { liftTouch(e); endRotate(); });
+
+// 종이 비율 (A4 세로 · A4 가로 · 정사각 · 직접 입력)
+function setPaperRatio(rw, rh) {
+  if (!(rw > 0 && rh > 0)) return;
+  const r = rw / rh;
+  const W = Math.max(200, Math.round(r >= 1 ? PAPER_LONG : PAPER_LONG * r));
+  const H = Math.max(200, Math.round(r >= 1 ? PAPER_LONG / r : PAPER_LONG));
+  // 이미 찍은 활자는 종이 가운데를 기준으로 그 자리에 둠
+  const dx = (W - state.W) / 2, dy = (H - state.H) / 2;
+  state.stamps.forEach(s => { s.x += dx; s.y += dy; });
+  state.W = W; state.H = H;
+  paper.width = W; paper.height = H;
+  redrawPaper();
+  layoutSheet();
+}
+let lastRatio = 'a4p';            // 이미지 고르기를 취소하면 돌아갈 비율
+function applyRatioSelect() {
+  const v = $('ratioSelect').value;
+  $('customRatio').hidden = v !== 'custom';
+  $('changeImage').hidden = v !== 'img' || !state.bg;
+  if (v === 'img') {
+    // 이미지가 아직 없으면 고르기 창을 엶 (고르면 그 이미지 비율이 종이 비율이 됨)
+    if (!state.bg) { $('imageInput').click(); return; }
+    setPaperRatio(state.bg.naturalWidth, state.bg.naturalHeight);
+  } else if (v === 'a4p') setPaperRatio(210, 297);
+  else if (v === 'a4l') setPaperRatio(297, 210);
+  else if (v === 'sq') setPaperRatio(1, 1);
+  else setPaperRatio(+$('ratioW').value, +$('ratioH').value);
+  lastRatio = v;
+}
+$('ratioSelect').addEventListener('change', applyRatioSelect);
+
+/* 이미지 넣기 (종이 비율 고르는 줄에 있음)
+   이미지를 넣으면 그 이미지가 곧 종이: 종이 비율이 이미지 비율로 바뀌고, 이미지가 종이 전체에 깔림
+   다른 비율로 바꾸면 흰 종이로 돌아가고, 다시 '이미지'를 고르면 넣었던 이미지를 그대로 씀 */
+$('imageInput').addEventListener('change', e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (file) loadPaperImage(file);
+  else revertRatio();
+});
+$('imageInput').addEventListener('cancel', revertRatio);
+function revertRatio() {
+  if ($('ratioSelect').value === 'img' && !state.bg) { $('ratioSelect').value = lastRatio; applyRatioSelect(); }
+}
+$('changeImage').addEventListener('click', () => $('imageInput').click());
+
+async function loadPaperImage(file) {
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+  try { await img.decode(); } catch { toast(t('imgFail')); revertRatio(); return; }
+  if (state.bg) URL.revokeObjectURL(state.bg.src);
+  state.bg = img;
+  updateImgOption();
+  $('ratioSelect').value = 'img';
+  applyRatioSelect();
+}
+function updateImgOption() {
+  $('imgOption').textContent = state.bg ? t('imagePaper') : t('addImage');
+}
+$('ratioW').addEventListener('input', applyRatioSelect);
+$('ratioH').addEventListener('input', applyRatioSelect);
+
+/* =====================================================================
+   6. 드래그해서 찍기 (평면 모드에서만)
+   ===================================================================== */
+/* 활자 꺼내기 → 뒤집기 → 찍기 → 제자리로
+   ① 꺼내기: 칸에서 활자가 튀어 오르며 손에 들린 크기로 커지고, 그 칸은 빈 자리로 남음
+   ② 뒤집기: 종이 위로 가져가면 활자가 뒤집히며 금속 면(반전된 글자) 대신 찍힐 모습(바로 선 글자)을 보여 줌
+              이때 보이는 질감이 실제로 찍힐 질감과 똑같음
+   ③ 찍기: 놓으면 꾹 눌렀다가 종이에 자국이 남음
+   ④ 제자리로: 활자는 다시 뒤집히며 원래 칸으로 날아가 꽂힘 */
+let drag = null;
+
+function startDrag(e, item, sourceEl) {
+  e.preventDefault();
+  const src = sourceEl.getBoundingClientRect();
+  const size = Math.max(24, state.size * state.b * state.zoom);   // 종이 위에서 찍힐 크기 (화면 px)
+  const dpr = window.devicePixelRatio || 1;
+
+  const ghost = document.createElement('div');
+  ghost.className = 'ghost lifting';
+  ghost.innerHTML = '<div class="ghost-flip"><div class="face front"></div><div class="face back"></div></div>';
+  ghost.querySelector('.front').appendChild(renderSortFace(item.glyph, size * dpr));
+  // 칸 위치에서 시작
+  ghost.style.left = src.left + src.width / 2 + 'px';
+  ghost.style.top = src.top + src.height / 2 + 'px';
+  ghost.style.width = ghost.style.height = src.width + 'px';
+  document.body.appendChild(ghost);
+  // 그림자: 칸에 붙어 있는 높이(0)에서 시작
+  const shadow = document.createElement('div');
+  shadow.className = 'ghost-shadow';
+  placeShadow(shadow, src.left + src.width / 2, src.top + src.height / 2, src.width);
+  setShadowHeight(shadow, 0);
+  document.body.appendChild(shadow);
+
+  ghost.getBoundingClientRect();                       // 시작 상태를 확정한 뒤 애니메이션
+  shadow.getBoundingClientRect();
+  ghost.style.width = ghost.style.height = size + 'px';
+  shadow.style.width = shadow.style.height = size + 'px';
+  setShadowHeight(shadow, 1);                          // ① 들린다: 그림자가 멀어지고 넓어짐
+  setTimeout(() => ghost.classList.remove('lifting'), 330);
+
+  if (sourceEl.classList.contains('block')) sourceEl.classList.add('taken');
+  document.body.classList.add('holding');
+  drag = {
+    item, ghost, shadow, sourceEl,
+    stampSize: state.size, color: state.color, mode: state.mode, weight: state.weight, dry: state.dry[state.mode],
+    opacity: 1 - state.clear / 100,
+    seed: (Math.random() * 2 ** 32) >>> 0,
+    ink: null,
+  };
+  moveGhost(e);
+  window.addEventListener('pointermove', moveGhost);
+  window.addEventListener('pointerup', onDragEnd);
+  window.addEventListener('pointercancel', cancelDrag);
+}
+
+// 뒷면(찍힐 모습)은 처음 종이 위로 갈 때 한 번 만듦 — 찍을 때 이 이미지를 그대로 씀
+function ensureInk(g) {
+  if (g.ink) return;
+  g.ink = inkImpression(g.item.glyph, g.stampSize, g, g.seed);
+  const s = Math.max(1, Math.round(g.stampSize)), pad = Math.round(s * INK_PAD);
+  Object.assign(g.ink.style, {
+    opacity: g.opacity,                                 // 들고 있을 때도 찍힐 투명도 그대로
+    left: -pad / s * 100 + '%', top: -pad / s * 100 + '%',
+    width: g.ink.width / s * 100 + '%', height: g.ink.height / s * 100 + '%',
+  });
+  g.ghost.querySelector('.back').appendChild(g.ink);
+}
+
+function overZone(x, y) {
+  const r = zone.getBoundingClientRect();
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+// 그림자 위치·크기
+function placeShadow(sh, x, y, size) {
+  sh.style.left = x + 'px';
+  sh.style.top = y + 'px';
+  if (size != null) sh.style.width = sh.style.height = size + 'px';
+}
+// 높이 h: 0 = 바닥에 닿음, 1 = 손에 들려 높이 떠 있음
+function setShadowHeight(sh, h) {
+  sh.style.setProperty('--dx', 2 + 24 * h + 'px');
+  sh.style.setProperty('--dy', 3 + 34 * h + 'px');
+  sh.style.setProperty('--bl', 2 + 20 * h + 'px');
+  sh.style.setProperty('--sc', 1 + 0.16 * h);
+  sh.style.setProperty('--op', 0.34 - 0.13 * h);
+}
+
+function moveGhost(e) {
+  const g = drag.ghost;
+  g.style.left = e.clientX + 'px';
+  g.style.top = e.clientY + 'px';
+  placeShadow(drag.shadow, e.clientX, e.clientY);      // ② 옮긴다: 그림자가 화면 위를 따라 지나감 (살짝 늦게)
+  const over = overZone(e.clientX, e.clientY);
+  if (over && !state.is3d) ensureInk(drag);
+  g.classList.toggle('flipped', over && !state.is3d);
+  g.classList.toggle('blocked', over && state.is3d);
+}
+function releaseListeners() {
+  window.removeEventListener('pointermove', moveGhost);
+  window.removeEventListener('pointerup', onDragEnd);
+  window.removeEventListener('pointercancel', cancelDrag);
+  document.body.classList.remove('holding');
+}
+function onDragEnd(e) {
+  const g = drag;
+  drag = null;
+  releaseListeners();
+  if (overZone(e.clientX, e.clientY)) {
+    if (state.is3d) toast(t('only2d'));
+    else {
+      const p = paperPoint(e.clientX, e.clientY);
+      if (p) {
+        ensureInk(g);
+        // ③ 찍는다: 활자가 내려가며 그림자가 활자 밑으로 줄어들어 모이고
+        g.ghost.classList.add('flipped', 'pressing');
+        g.shadow.classList.add('pressing');
+        setShadowHeight(g.shadow, 0);
+        setTimeout(() => {
+          g.shadow.classList.add('vanish');                     // 닿는 순간 그림자가 사라지고
+          addStamp(g, p.x, p.y);                                // 인쇄 자국이 나타남
+          setTimeout(() => returnHome(g), 110);                 // 활자는 다시 들려 제자리로
+        }, 140);
+        return;
+      }
+    }
+  }
+  returnHome(g);
+}
+function cancelDrag() {
+  if (!drag) return;
+  const g = drag;
+  drag = null;
+  releaseListeners();
+  returnHome(g);
+}
+function returnHome(g) {
+  const gh = g.ghost, sh = g.shadow, home = g.sourceEl;
+  gh.classList.remove('flipped', 'pressing', 'blocked', 'lifting');
+  gh.classList.add('returning');
+  // 다시 들리면 그림자도 다시 나타나 함께 날아감
+  sh.classList.remove('pressing', 'vanish');
+  sh.classList.add('returning');
+  setShadowHeight(sh, 0.6);
+  if (!home.isConnected) {                              // 찾기 등으로 칸이 사라졌으면 그냥 사라짐
+    gh.style.transition = sh.style.transition = 'opacity .25s';
+    gh.style.opacity = sh.style.opacity = 0;
+    setTimeout(() => { gh.remove(); sh.remove(); }, 260);
+    return;
+  }
+  const r = home.getBoundingClientRect();
+  gh.style.left = r.left + r.width / 2 + 'px';
+  gh.style.top = r.top + r.height / 2 + 'px';
+  gh.style.width = gh.style.height = r.width + 'px';
+  placeShadow(sh, r.left + r.width / 2, r.top + r.height / 2, r.width);
+  setTimeout(() => setShadowHeight(sh, 0), 200);         // 칸에 가까워지며 그림자가 다시 모임
+  setTimeout(() => {
+    gh.remove();
+    sh.remove();
+    if (home.classList.contains('taken')) {
+      home.classList.remove('taken');
+      home.classList.add('landing');
+      setTimeout(() => home.classList.remove('landing'), 340);
+    }
+  }, 390);
+}
+
+// 화면 좌표 → 종이 좌표 (평면 모드: 이동·회전·확대를 거꾸로 풂). 종이 밖이면 null
+function paperPoint(x, y) {
+  const c = sheetCenter();
+  const vx = x - c.x, vy = y - c.y;
+  const a = -state.rz * Math.PI / 180, k = state.zoom * state.b;
+  const px = state.W / 2 + (vx * Math.cos(a) - vy * Math.sin(a)) / k;
+  const py = state.H / 2 + (vx * Math.sin(a) + vy * Math.cos(a)) / k;
+  return px < 0 || px > state.W || py < 0 || py > state.H ? null : { x: px, y: py };
+}
+
+// g: 손에 든 활자 (startDrag의 drag 객체)
+function addStamp(g, x, y) {
+  const stamp = {
+    glyph: g.item.glyph, x, y,
+    size: g.stampSize, color: g.color, weight: g.weight, mode: g.mode, dry: g.dry, opacity: g.opacity,
+    seed: g.seed, image: g.ink,
+    angle: -state.rz * Math.PI / 180,          // 화면에서 본 방향 그대로 찍히도록
+  };
+  stamp.jitter = (mulberry32(stamp.seed ^ 0x9e3779b9)() - 0.5) * 0.035;   // 손으로 찍은 듯한 미세한 기울기
+  state.stamps.push(stamp);
+  drawStamp(stamp);
+  rememberColor(g.color);
+}
+
+// 잉크 질감: 같은 도장은 다시 그려도 같은 모양이 되도록 seed 사용
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function drawStamp(stamp) {
+  if (!stamp.image) stamp.image = inkImpression(stamp.glyph, stamp.size, stamp, stamp.seed);
+  const S = stamp.image.width;                         // 번짐 여백까지 포함한 크기
+  pctx.save();
+  // 잉크는 아래(종이·이미지·먼저 찍은 활자) 색과 섞이지 않고 그 색 그대로 올라감. 비치는 정도는 투명도로만 정함
+  pctx.globalCompositeOperation = 'source-over';
+  pctx.globalAlpha = stamp.opacity ?? 1;
+  pctx.translate(stamp.x, stamp.y);
+  pctx.rotate(stamp.angle + (stamp.jitter || 0));
+  pctx.drawImage(stamp.image, -S / 2, -S / 2);
+  pctx.restore();
+}
+function redrawPaper() {
+  pctx.save();
+  pctx.globalCompositeOperation = 'source-over';
+  pctx.globalAlpha = 1;
+  pctx.fillStyle = '#fff';
+  pctx.fillRect(0, 0, state.W, state.H);
+  if (state.bg && $('ratioSelect').value === 'img') {   // 이미지 종이: 이미지를 먼저 깔고 그 위에 잉크
+    pctx.imageSmoothingQuality = 'high';
+    pctx.drawImage(state.bg, 0, 0, state.W, state.H);
+  }
+  pctx.restore();
+  state.stamps.forEach(drawStamp);
+}
+
+/* =====================================================================
+   7. 새로찍기 (되돌리기 없음 — 잘못 찍었으면 처음부터) · 내보내기
+   ===================================================================== */
+$('newBtn').addEventListener('click', () => {
+  if (!state.stamps.length || !confirm(t('confirmNew'))) return;
+  state.stamps = [];             // 이미지 종이는 그대로 두고 찍은 활자만 지움
+  redrawPaper();
+});
+
+/* 내보내기: 대지(종이) 크기 그대로 PNG로 (화면 보기의 확대·회전·3D와 상관없이 종이만 평평하게)
+   종이의 실제 크기(mm) × dpi(72 / 300) = 픽셀 크기
+   - A4 210×297 mm, 정사각 210×210 mm, 직접 입력 = 입력한 숫자를 mm로
+   - 이미지 종이 = 원본 픽셀을 300 dpi로 본 크기 (300 dpi로 저장하면 원본 픽셀 그대로)
+   찍힌 활자는 그 해상도로 다시 그림 (같은 seed → 같은 모양, 확대해서 흐려지지 않음)
+   파일 안에 dpi 정보(pHYs)를 넣어서 포토샵 등에서 열면 실제 크기로 인식됨 */
+const EXPORT_MAX = 12000;            // 한 변 최대 픽셀 (브라우저 캔버스 한계 안쪽)
+let exportDpi = 300;
+
+function paperMM() {
+  const v = $('ratioSelect').value;
+  if (v === 'a4p') return [210, 297];
+  if (v === 'a4l') return [297, 210];
+  if (v === 'sq') return [210, 210];
+  if (v === 'img' && state.bg) return [state.bg.naturalWidth / 300 * 25.4, state.bg.naturalHeight / 300 * 25.4];
+  return [Math.max(1, +$('ratioW').value || 1), Math.max(1, +$('ratioH').value || 1)];
+}
+function exportPixels(dpi) {
+  const [mw, mh] = paperMM();
+  let w = Math.round(mw / 25.4 * dpi), h = Math.round(mh / 25.4 * dpi);
+  const over = Math.max(w, h) / EXPORT_MAX;
+  const shrunk = over > 1;
+  if (shrunk) { w = Math.round(w / over); h = Math.round(h / over); }
+  return { w: Math.max(1, w), h: Math.max(1, h), mw, mh, shrunk };
+}
+
+// 종이를 w×h 픽셀로 새로 그림
+function renderPaper(w, h) {
+  const out = document.createElement('canvas');
+  out.width = w; out.height = h;
+  const ctx = out.getContext('2d');
+  const kx = w / state.W, ky = h / state.H, k = (kx + ky) / 2;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.imageSmoothingQuality = 'high';
+  if (state.bg && $('ratioSelect').value === 'img') ctx.drawImage(state.bg, 0, 0, w, h);
+  for (const s of state.stamps) {
+    const img = inkImpression(s.glyph, s.size * k, s, s.seed);
+    ctx.save();
+    ctx.globalAlpha = s.opacity ?? 1;
+    ctx.translate(s.x * kx, s.y * ky);
+    ctx.rotate(s.angle + (s.jitter || 0));
+    ctx.drawImage(img, -img.width / 2, -img.height / 2);
+    ctx.restore();
+  }
+  return out;
+}
+
+/* 3D 모드 내보내기: 화면에서 보이는 각도(기울기·회전)와 원근 그대로, 종이 바깥은 투명
+   - 화면의 확대·이동은 빼고 각도만 씀. 원근의 세기는 화면과 같게(종이 크기 대비 원근 거리 비율 유지)
+   - 해상도: 평평한 종이를 dpi 크기로 그린 뒤, 그 그림을 기울여 붙이므로 종이 가운데가 그 dpi가 됨
+   - 그림 크기 = 기울어진 종이가 딱 들어가는 상자 */
+function project3D(dpi) {
+  const px = exportPixels(dpi);
+  const s = px.w / (state.W * state.b);                      // 화면 1px → 내보낼 그림 px
+  const P = (parseFloat(getComputedStyle(zone).perspective) || 1e9) * s;
+  const M = new DOMMatrix(`rotateX(${state.rx}deg) rotateY(${state.ry}deg) rotateZ(${state.rz}deg)`);
+  const proj = (u, v) => {
+    const q = M.transformPoint(new DOMPoint((u - 0.5) * px.w, (v - 0.5) * px.h, 0));
+    const f = P / Math.max(1, P - q.z);
+    return { x: q.x * f, y: q.y * f };
+  };
+  const corners = [proj(0, 0), proj(1, 0), proj(1, 1), proj(0, 1)];
+  const minX = Math.min(...corners.map(p => p.x)), maxX = Math.max(...corners.map(p => p.x));
+  const minY = Math.min(...corners.map(p => p.y)), maxY = Math.max(...corners.map(p => p.y));
+  let w = Math.ceil(maxX - minX) + 4, h = Math.ceil(maxY - minY) + 4;
+  const fit = Math.min(1, EXPORT_MAX / Math.max(w, h));     // 너무 크면 줄임
+  w = Math.max(1, Math.round(w * fit)); h = Math.max(1, Math.round(h * fit));
+  return { px, proj, minX, minY, fit, w, h, shrunk: px.shrunk || fit < 1 };
+}
+function renderPaper3D(dpi) {
+  const g = project3D(dpi), tex = renderPaper(g.px.w, g.px.h);
+  const out = document.createElement('canvas');
+  out.width = g.w; out.height = g.h;
+  const ctx = out.getContext('2d');                          // 배경 투명
+  ctx.imageSmoothingQuality = 'high';
+  const N = 32, TW = tex.width, TH = tex.height;
+  const pt = (i, j) => {                                     // 종이 위 격자점 → 내보낼 그림 위치
+    const p = g.proj(i / N, j / N);
+    return { x: (p.x - g.minX + 2) * g.fit, y: (p.y - g.minY + 2) * g.fit };
+  };
+  const src = (i, j) => ({ x: i / N * TW, y: j / N * TH });
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const a = pt(i, j), b = pt(i + 1, j), c = pt(i + 1, j + 1), d = pt(i, j + 1);
+    mapTriangle(ctx, tex, src(i, j), src(i + 1, j), src(i + 1, j + 1), a, b, c);
+    mapTriangle(ctx, tex, src(i, j), src(i + 1, j + 1), src(i, j + 1), a, c, d);
+  }
+  return out;
+}
+// 종이 그림의 삼각형 s0-s1-s2를 내보낼 그림의 삼각형 d0-d1-d2에 붙임 (틈이 보이지 않게 살짝 넓혀 자름)
+function mapTriangle(ctx, img, s0, s1, s2, d0, d1, d2) {
+  const sx1 = s1.x - s0.x, sy1 = s1.y - s0.y, sx2 = s2.x - s0.x, sy2 = s2.y - s0.y;
+  const det = sx1 * sy2 - sx2 * sy1;
+  if (!det) return;
+  const dx1 = d1.x - d0.x, dy1 = d1.y - d0.y, dx2 = d2.x - d0.x, dy2 = d2.y - d0.y;
+  const a = (dx1 * sy2 - dx2 * sy1) / det, c = (sx1 * dx2 - sx2 * dx1) / det;
+  const b = (dy1 * sy2 - dy2 * sy1) / det, d = (sx1 * dy2 - sx2 * dy1) / det;
+  const e = d0.x - a * s0.x - c * s0.y, f = d0.y - b * s0.x - d * s0.y;
+  const cx = (d0.x + d1.x + d2.x) / 3, cy = (d0.y + d1.y + d2.y) / 3;
+  ctx.save();
+  ctx.beginPath();
+  [d0, d1, d2].forEach((p, i) => {
+    const l = Math.hypot(p.x - cx, p.y - cy) || 1;
+    const x = p.x + (p.x - cx) / l * 0.6, y = p.y + (p.y - cy) / l * 0.6;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  });
+  ctx.closePath();
+  ctx.clip();
+  ctx.setTransform(a, b, c, d, e, f);
+  const x0 = Math.max(0, Math.floor(Math.min(s0.x, s1.x, s2.x)) - 2), y0 = Math.max(0, Math.floor(Math.min(s0.y, s1.y, s2.y)) - 2);
+  const x1 = Math.min(img.width, Math.ceil(Math.max(s0.x, s1.x, s2.x)) + 2), y1 = Math.min(img.height, Math.ceil(Math.max(s0.y, s1.y, s2.y)) + 2);
+  ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+  ctx.restore();
+}
+
+// PNG에 dpi 정보 넣기 (pHYs 덩어리: 1미터당 픽셀 수)
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+async function pngWithDpi(blob, dpi) {
+  const src = new Uint8Array(await blob.arrayBuffer());
+  const ppm = Math.round(dpi / 0.0254);
+  const chunk = new Uint8Array(21);
+  const dv = new DataView(chunk.buffer);
+  dv.setUint32(0, 9);                                    // 데이터 길이
+  chunk.set([0x70, 0x48, 0x59, 0x73], 4);               // 'pHYs'
+  dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;   // 가로·세로, 단위 = 미터
+  dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+  // 이미 pHYs가 있으면 빼고, IHDR(앞 33바이트) 바로 뒤에 넣음
+  const parts = [src.subarray(0, 33), chunk];
+  let p = 33;
+  while (p < src.length) {
+    const len = new DataView(src.buffer, src.byteOffset + p, 4).getUint32(0);
+    const type = String.fromCharCode(...src.subarray(p + 4, p + 8));
+    if (type !== 'pHYs') parts.push(src.subarray(p, p + 12 + len));
+    p += 12 + len;
+  }
+  return new Blob(parts, { type: 'image/png' });
+}
+
+// 내보내기 창
+function ratioLabel() {
+  const sel = $('ratioSelect');
+  return sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '';
+}
+function updateExportPop() {
+  const px = exportPixels(exportDpi);
+  const mm = v => (Math.round(v * 10) / 10).toString();
+  $('epSize').textContent = `${ratioLabel()} · ${mm(px.mw)} × ${mm(px.mh)} mm`;
+  if (state.is3d) {
+    const g = project3D(exportDpi);
+    $('epPx').textContent = `${t('view3dExport')} · ${g.w} × ${g.h} px` + (g.shrunk ? ` (${t('tooBig')})` : '');
+  } else {
+    $('epPx').textContent = `${px.w} × ${px.h} px` + (px.shrunk ? ` (${t('tooBig')})` : '');
+  }
+  document.querySelectorAll('#dpiSeg button').forEach(b => b.classList.toggle('on', +b.dataset.dpi === exportDpi));
+  document.querySelectorAll('#fmtSeg button').forEach(b => b.classList.toggle('on', b.dataset.fmt === exportFmt));
+  $('epNote').textContent = state.is3d ? t('note3d')
+    : t({ png: 'notePng', svg: 'noteSvg', pdf: 'notePdf' }[exportFmt]);
+}
+
+/* ─── SVG · PDF 내보내기 ───────────────────────────────────────
+   잉크 질감(거친 가장자리·빠진 자리)은 그림(픽셀)이라서, 두 형식 모두 질감 그대로 그림을 담음. dpi = 그 그림의 해상도
+   - SVG: 종이(흰 바탕 또는 이미지) 위에 찍은 활자를 하나씩 따로 된 그림으로 놓음 → 일러스트레이터 등에서 활자마다 옮기기·지우기 가능
+          문서 크기는 실제 종이 크기(mm)
+   - PDF: 실제 종이 크기(mm) 한 쪽에 종이 전체 그림을 손실 없이(Flate 압축) 넣음 → 인쇄소에 그대로 보낼 수 있음
+   - 3D 모드: 두 형식 모두 3D 각도 그대로의 한 장(배경 투명)을 담음 */
+let exportFmt = 'png';
+const xmlNum = v => +v.toFixed(2);
+
+function buildSVG(dpi) {
+  const out = ['<?xml version="1.0" encoding="UTF-8"?>'];
+  const open = (w, h, mw, mh) => out.push(
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ` +
+    `width="${xmlNum(mw)}mm" height="${xmlNum(mh)}mm" viewBox="0 0 ${w} ${h}">`);
+  const image = (c, attrs) => `<image ${attrs} width="${c.width}" height="${c.height}" xlink:href="${c.toDataURL('image/png')}"/>`;
+
+  if (state.is3d) {
+    const c = renderPaper3D(dpi);
+    open(c.width, c.height, c.width / dpi * 25.4, c.height / dpi * 25.4);
+    out.push(image(c, 'id="paper-3d"'), '</svg>');
+    return { text: out.join('\n'), w: c.width, h: c.height };
+  }
+  const p = exportPixels(dpi), w = p.w, h = p.h;
+  const kx = w / state.W, ky = h / state.H, k = (kx + ky) / 2;
+  open(w, h, p.mw, p.mh);
+  out.push('<g id="paper">', `<rect width="${w}" height="${h}" fill="#ffffff"/>`);
+  if (state.bg && $('ratioSelect').value === 'img') {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(state.bg, 0, 0, w, h);
+    out.push(image(c, 'id="paper-image"'));
+  }
+  out.push('</g>', '<g id="stamps">');
+  state.stamps.forEach((s, i) => {
+    const c = inkImpression(s.glyph, s.size * k, s, s.seed);
+    const deg = (s.angle + (s.jitter || 0)) * 180 / Math.PI;
+    const op = s.opacity ?? 1;
+    out.push(image(c,
+      `id="stamp-${i + 1}" x="${xmlNum(-c.width / 2)}" y="${xmlNum(-c.height / 2)}" ` +
+      `transform="translate(${xmlNum(s.x * kx)} ${xmlNum(s.y * ky)}) rotate(${xmlNum(deg)})"` +
+      (op < 1 ? ` opacity="${xmlNum(op)}"` : '')));
+  });
+  out.push('</g>', '</svg>');
+  return { text: out.join('\n'), w, h };
+}
+
+async function deflate(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+// 캔버스 한 장을 한 쪽짜리 PDF로 (쪽 크기 = 픽셀 ÷ dpi). alpha면 투명한 부분을 그대로 둠 (SMask)
+async function buildPDF(canvas, dpi, alpha) {
+  const W = canvas.width, H = canvas.height;
+  const px = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+  const rgb = new Uint8Array(W * H * 3), a = alpha ? new Uint8Array(W * H) : null;
+  for (let i = 0, j = 0; i < W * H; i++, j += 4) {
+    rgb[i * 3] = px[j]; rgb[i * 3 + 1] = px[j + 1]; rgb[i * 3 + 2] = px[j + 2];
+    if (a) a[i] = px[j + 3];
+  }
+  const rgbZ = await deflate(rgb), aZ = a ? await deflate(a) : null;
+  const pw = (W / dpi * 72).toFixed(3), ph = (H / dpi * 72).toFixed(3);   // 1pt = 1/72 inch
+
+  const enc = new TextEncoder(), chunks = [], offs = [];
+  let len = 0;
+  const put = x => { const b = typeof x === 'string' ? enc.encode(x) : x; chunks.push(b); len += b.length; };
+  const obj = (n, dict, stream) => {
+    offs[n] = len;
+    put(`${n} 0 obj\n${dict}`);
+    if (stream) { put('\nstream\n'); put(stream); put('\nendstream'); }
+    put('\nendobj\n');
+  };
+  const content = enc.encode(`q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`);
+  put('%PDF-1.4\n%âãÏÓ\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>`);
+  obj(4, `<< /Length ${content.length} >>`, content);
+  obj(5, `<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 ` +
+         `/Filter /FlateDecode /Length ${rgbZ.length}${aZ ? ' /SMask 6 0 R' : ''} >>`, rgbZ);
+  if (aZ) obj(6, `<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceGray /BitsPerComponent 8 ` +
+                 `/Filter /FlateDecode /Length ${aZ.length} >>`, aZ);
+  const n = aZ ? 7 : 6, xref = len;
+  put(`xref\n0 ${n}\n0000000000 65535 f \n`);
+  for (let i = 1; i < n; i++) put(`${String(offs[i]).padStart(10, '0')} 00000 n \n`);
+  put(`trailer\n<< /Size ${n} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+/* 떠 있는 창 두 개: 내보내기 창, (모바일) 작품 설명 창
+   여는 버튼 = 열고 닫기, 창 바깥을 누르거나 Esc = 닫기, 하나를 열면 다른 하나는 닫힘 */
+function closeExportPop() { $('exportPop').hidden = true; }
+function closeDesc() { document.body.classList.remove('desc-open'); }
+$('descBtn').addEventListener('click', () => {
+  const open = document.body.classList.toggle('desc-open');
+  if (open) { closeExportPop(); $('desc').scrollTop = 0; }
+});
+document.addEventListener('pointerdown', e => {
+  if (!$('exportPop').hidden && !e.target.closest('#exportPop, #exportBtn')) closeExportPop();
+  if (!e.target.closest('#desc, #descBtn')) closeDesc();
+});
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeExportPop(); closeDesc(); } });
+$('exportBtn').addEventListener('click', () => {
+  const pop = $('exportPop');
+  if (!pop.hidden) { closeExportPop(); return; }
+  updateExportPop();
+  pop.hidden = false;
+});
+document.querySelectorAll('#dpiSeg button').forEach(b => b.addEventListener('click', () => {
+  exportDpi = +b.dataset.dpi;
+  updateExportPop();
+}));
+document.querySelectorAll('#fmtSeg button').forEach(b => b.addEventListener('click', () => {
+  exportFmt = b.dataset.fmt;
+  updateExportPop();
+}));
+$('epCancel').addEventListener('click', closeExportPop);
+
+function download(file, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('epSave').addEventListener('click', () => {
+  const dpi = exportDpi, is3d = state.is3d, fmt = exportFmt;
+  closeExportPop();
+  toast(t('exporting'));
+  setTimeout(async () => {                               // 안내가 먼저 보이도록 한 박자 쉬고 그림
+    const safe = (state.fontName || 'type').replace(/[\\/:*?"<>|]/g, '_');
+    const name = `${safe}-stamp${is3d ? '-3d' : ''}-${dpi}dpi.${fmt}`;
+    try {
+      let px;
+      if (fmt === 'svg') {
+        const svg = buildSVG(dpi);
+        px = svg;
+        download(new Blob([svg.text], { type: 'image/svg+xml' }), name);
+      } else {
+        // 평면 = 대지 크기 그대로 / 3D = 화면의 각도 그대로(배경 투명)
+        const canvas = is3d ? renderPaper3D(dpi) : (() => { const p = exportPixels(dpi); return renderPaper(p.w, p.h); })();
+        px = { w: canvas.width, h: canvas.height };
+        const file = fmt === 'pdf'
+          ? await buildPDF(canvas, dpi, is3d)
+          : await pngWithDpi(await new Promise(r => canvas.toBlob(r, 'image/png')), dpi);
+        download(file, name);
+      }
+      toast(`${t('exported')} · ${fmt.toUpperCase()} · ${px.w} × ${px.h} px · ${dpi} dpi`);
+    } catch (err) {
+      console.error(err);
+      toast(err.message);
+    }
+  }, 60);
+});
+
+/* =====================================================================
+   기타
+   ===================================================================== */
+let toastTimer;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function layoutAll() { layoutSheet(); renderDeck(); updatePreview(); }
+let resizeTimer;
+window.addEventListener('resize', () => {
+  fitStage();
+  layoutSheet();
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { renderDeck(); updatePreview(); }, 120);
+});
+
+paper.width = state.W; paper.height = state.H;
+setLang('ko');
+redrawPaper();
+layoutAll();
+</script>
+</body>
+</html>
