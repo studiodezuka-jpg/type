@@ -1,0 +1,47 @@
+# 매시간 ad-01-type.club 이 GitHub Pages(최신 내용)로 열리는지 점검.
+# 실패하면 GitHub가 저장소 주인에게 메일을 보냄.
+name: site-check
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 도메인 · 사이트 점검
+        run: |
+          set -u
+          DOMAIN=ad-01-type.club
+          WANT_IPS="185.199.108.153 185.199.109.153 185.199.110.153 185.199.111.153"
+          FAIL=0
+
+          NS=$(dig +short NS "$DOMAIN" | head -1)
+          IPS=$(dig +short A "$DOMAIN" @"$NS" | sort | tr '\n' ' ' | sed 's/ $//')
+          echo "네임서버 $NS → $DOMAIN = [$IPS]"
+          if [ "$IPS" != "$WANT_IPS" ]; then
+            echo "::error::$DOMAIN 이 GitHub를 가리키지 않음 ([$IPS]). Netlify 사이트의 Domain management에 도메인이 다시 붙었는지, Netlify DNS의 A 레코드 4개가 있는지 확인"
+            FAIL=1
+          fi
+
+          WWW=$(dig +short CNAME "www.$DOMAIN" @"$NS")
+          echo "www → $WWW"
+          [ "$WWW" = "studiodezuka-jpg.github.io." ] || { echo "::error::www 가 '$WWW' 를 가리킴"; FAIL=1; }
+
+          SERVER=$(curl -sI --max-time 20 "https://$DOMAIN/" | grep -i '^server:' | tr -d '\r' | cut -d' ' -f2-)
+          echo "서버: $SERVER"
+          [ "$SERVER" = "GitHub.com" ] || { echo "::error::사이트가 GitHub가 아닌 '$SERVER' 에서 열림"; FAIL=1; }
+
+          # 방금 올린 직후라면 배포를 최대 10분 기다림
+          WANT=$(sha256sum index.html | cut -c1-16)
+          for i in $(seq 1 20); do
+            GOT=$(curl -s --max-time 20 "https://$DOMAIN/?v=$(date +%s)" | sha256sum | cut -c1-16)
+            [ "$GOT" = "$WANT" ] && break
+            sleep 30
+          done
+          echo "내용: 기대 $WANT / 받은 것 $GOT"
+          [ "$GOT" = "$WANT" ] || { echo "::error::사이트 내용이 저장소의 최신 index.html과 다름"; FAIL=1; }
+
+          exit $FAIL
