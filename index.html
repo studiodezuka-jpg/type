@@ -259,16 +259,21 @@
     display: grid;
     padding: calc(50px * var(--m));
     /* 단: 활자덱 2단(252) | 20 | 활자 설정 1단(116) | 20 | 종이 7단(932)
-       줄: 1줄(116 = 1단 정사각) | 20 | 활자덱 | 20 | 아래쪽(144)
-       → 글자 찾기 밑줄과 미리보기 아랫변이 같은 선(166), 모든 사이는 20 */
+       줄: 1줄(116 = 1단 정사각) | 20 | 활자덱 | 20 | 216 | 20 | 아래쪽(144)
+       → 글자 찾기 밑줄과 미리보기 아랫변이 같은 선(166), 모든 사이는 20
+       → 활자덱 = 186~450 (그리드 가운데 가로선에서 끝남), 작품 설명 = 470~850 (216 + 20 + 144 = 380)
+         활자 설정 칸은 그대로 686에서 끝나고 그 아래 새로찍기·내보내기(706)·한|EN(850) */
     grid-template-columns: calc(252px * var(--m)) calc(20px * var(--m)) calc(116px * var(--m)) calc(20px * var(--m)) minmax(0, 1fr);
-    grid-template-rows: calc(116px * var(--m)) calc(20px * var(--m)) minmax(0, 1fr) calc(20px * var(--m)) calc(144px * var(--m));
+    grid-template-rows: calc(116px * var(--m)) calc(20px * var(--m)) minmax(0, 1fr) calc(20px * var(--m))
+                        calc(216px * var(--m)) calc(20px * var(--m)) calc(144px * var(--m));
   }
   .z-search { grid-column: 1; grid-row: 1; }
   .z-deck   { grid-column: 1; grid-row: 3; }
-  .z-ctrl   { grid-column: 3; grid-row: 1 / 4; }
-  .z-paper  { grid-column: 5; grid-row: 1 / 6; }
-  .z-bottom { grid-column: 1 / 4; grid-row: 5; position: relative; }
+  .z-ctrl   { grid-column: 3; grid-row: 1 / 6; }
+  .z-paper  { grid-column: 5; grid-row: 1 / 8; }
+  /* 아래쪽 묶음은 작품 설명 높이(470~850)만큼 잡되, 활자 설정 칸과 겹치는 빈 곳은 클릭을 통과시킴 */
+  .z-bottom { grid-column: 1 / 4; grid-row: 5 / 8; position: relative; pointer-events: none; }
+  .z-bottom > * { pointer-events: auto; }
   .no-scrollbar { scrollbar-width: none; }
   .no-scrollbar::-webkit-scrollbar { display: none; }
 
@@ -306,7 +311,9 @@
   .deck-head .font-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .link { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
   .deck-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .deck-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(8px * var(--m)); }
+  /* minmax(0, 1fr) + 캔버스 절대 배치: 레티나(맥) 화면에서 캔버스의 실제 픽셀 크기(칸의 2배)가
+     칸 폭을 밀어내 활자덱이 2단(252) 밖으로 넘치던 문제를 막음 → 화면 배율과 상관없이 항상 4칸이 2단 안에 */
+  .deck-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(8px * var(--m)); }
   /* 활자 한 벌: 아래쪽 회색 띠 = 금속 몸체의 두께. 올리면 칸에서 살짝 솟아오름 */
   .deck-grid { padding: calc(6px * var(--m)) 0 calc(20px * var(--m)); }
   /* 오른쪽 열의 그림자가 잘리지 않도록 스크롤 영역을 옆 여백(20px)까지 넓힘 */
@@ -322,7 +329,8 @@
     transition: transform .16s ease, box-shadow .16s ease;
   }
   .deck.intaglio .block { background: #000; }
-  .block canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+  .block { min-width: 0; overflow: hidden; }
+  .block canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
   .block.selected { outline: calc(3px * var(--m)) solid #4986ff; outline-offset: calc(2px * var(--m)); }
   body:not(.holding) .block:hover {
     transform: translate(calc(-2px * var(--m)), calc(-4px * var(--m)));
@@ -424,6 +432,7 @@
     border: calc(2px * var(--m)) solid #000; border-radius: 0; background: #fff;
     font-weight: 600; font-size: calc(14px * var(--m)); cursor: pointer;
   }
+  .paper-tools label.plain { display: inline-flex; align-items: center; box-sizing: border-box; white-space: nowrap; }
   .paper-tools input { width: calc(64px * var(--m)); cursor: text; user-select: text; -webkit-user-select: text; }
   /* 종이 도구 · 새로찍기 · 내보내기 · 언어: 올리면 옅은 회색 */
   .paper-tools .plain:hover, .paper-tools select:hover, .seg button:not(.on):hover { background: #f0f0f0; }
@@ -442,7 +451,7 @@
   /* 아래쪽 줄도 위의 칸 나누기를 그대로 따름:
      활자덱 칸(252) = 작품 설명 / 활자 설정 칸(116) = 새로찍기·내보내기(줄 위쪽 선) + 한|EN(줄 아래쪽 선) */
   .z-bottom .file-tools, .z-bottom .lang-seg { position: absolute; left: calc(272px * var(--m)); width: calc(116px * var(--m)); }
-  .z-bottom .file-tools { top: 0; }
+  .z-bottom .file-tools { bottom: calc(76px * var(--m)); }   /* 706~774 */
   .z-bottom .lang-seg { bottom: 0; }
   .z-bottom .file-tools button, .z-bottom .lang-seg button { height: calc(34px * var(--m)); font-size: calc(14px * var(--m)); }
   .z-bottom .lang-seg button { padding: 0; }
@@ -600,6 +609,7 @@
   html.mobile .app-title, html.mobile .credit { display: none; }
   html.mobile .z-search input { height: calc(44px * var(--m)); font-size: calc(20px * var(--m)); }
   html.mobile .z-ctrl { grid-row: 1 / 4; }
+  html.mobile .z-paper { grid-row: 1 / 6; }
   html.mobile .z-paper { gap: calc(12px * var(--m)); }
 
   /* 활자 설정 2단: 왼쪽 = 미리보기(1~2줄) + 활자 면(3~5줄) / 오른쪽 = 크기·두께·잉크 빠짐·투명도·색 */
@@ -796,12 +806,13 @@
         <option value="a4l" data-i18n="a4l">A4 가로</option>
         <option value="sq" data-i18n="square">정사각</option>
         <option value="custom" data-i18n="custom">직접 입력</option>
-        <option value="img" id="imgOption" data-i18n="addImage">이미지 넣기…</option>
+        <option value="img" id="imgOption" data-i18n="imagePaper" hidden disabled>이미지</option>
       </select>
       <span class="custom-ratio" id="customRatio" hidden>
         <input id="ratioW" type="number" min="1" value="210"> × <input id="ratioH" type="number" min="1" value="297">
       </span>
-      <button type="button" class="plain" id="changeImage" data-i18n="changeImage" hidden>이미지 바꾸기</button>
+      <!-- 이미지 넣기/바꾸기: label이라 누르면 브라우저가 바로 파일 창을 엶 (맥 사파리 포함) -->
+      <label class="plain" id="addImage" for="imageInput" role="button" tabindex="0">이미지 넣기</label>
       <input id="imageInput" type="file" accept="image/*" hidden>
       <button type="button" class="plain" id="resetView" data-i18n="resetView">보기 처음으로</button>
       <button type="button" class="plain" id="rotate90" data-i18n="rotate90">90° 회전</button>
@@ -952,7 +963,7 @@ const I18N = {
     flat: '평면', view3d: '3D',
     a4p: 'A4 세로', a4l: 'A4 가로', square: '정사각', custom: '직접 입력',
     resetView: '보기 처음으로', rotate90: '90° 회전',
-    addImage: '이미지 넣기…', imagePaper: '이미지', changeImage: '이미지 바꾸기',
+    addImage: '이미지 넣기', imagePaper: '이미지', changeImage: '이미지 바꾸기',
     imgFail: '이미지를 읽지 못했어요.',
     newPrint: '새로찍기', export: '내보내기', about: '작품 설명',
     exportTitle: '내보내기', save: '저장', cancel: '취소',
@@ -986,7 +997,7 @@ const I18N = {
     flat: 'Flat', view3d: '3D',
     a4p: 'A4 portrait', a4l: 'A4 landscape', square: 'Square', custom: 'Custom',
     resetView: 'Reset view', rotate90: 'Rotate 90°',
-    addImage: 'Add image…', imagePaper: 'Image', changeImage: 'Change image',
+    addImage: 'Add image', imagePaper: 'Image', changeImage: 'Change image',
     imgFail: 'Could not read the image.',
     newPrint: 'New print', export: 'Export', about: 'About',
     exportTitle: 'Export', save: 'Save', cancel: 'Cancel',
@@ -1886,42 +1897,37 @@ function setPaperRatio(rw, rh) {
   redrawPaper();
   layoutSheet();
 }
-let lastRatio = 'a4p';            // 이미지 고르기를 취소하면 돌아갈 비율
 function applyRatioSelect() {
   const v = $('ratioSelect').value;
   $('customRatio').hidden = v !== 'custom';
-  $('changeImage').hidden = v !== 'img' || !state.bg;
   if (v === 'img') {
-    // 이미지가 아직 없으면 고르기 창을 엶 (고르면 그 이미지 비율이 종이 비율이 됨)
-    if (!state.bg) { $('imageInput').click(); return; }
+    if (!state.bg) return;   // (이미지를 넣기 전에는 목록에 '이미지'가 없음)
     setPaperRatio(state.bg.naturalWidth, state.bg.naturalHeight);
   } else if (v === 'a4p') setPaperRatio(210, 297);
   else if (v === 'a4l') setPaperRatio(297, 210);
   else if (v === 'sq') setPaperRatio(1, 1);
   else setPaperRatio(+$('ratioW').value, +$('ratioH').value);
-  lastRatio = v;
 }
 $('ratioSelect').addEventListener('change', applyRatioSelect);
 
 /* 이미지 넣기 (종이 비율 고르는 줄에 있음)
    이미지를 넣으면 그 이미지가 곧 종이: 종이 비율이 이미지 비율로 바뀌고, 이미지가 종이 전체에 깔림
-   다른 비율로 바꾸면 흰 종이로 돌아가고, 다시 '이미지'를 고르면 넣었던 이미지를 그대로 씀 */
+   다른 비율로 바꾸면 흰 종이로 돌아가고, 다시 '이미지'를 고르면 넣었던 이미지를 그대로 씀
+   '이미지 넣기' 버튼은 label이라 누르는 순간 파일 창이 열림 (목록에서 고른 뒤 스크립트로 여는 방식은
+   맥 사파리가 '사용자가 직접 누른 것이 아니다'라며 막음). 취소하면 아무것도 바뀌지 않음 */
 $('imageInput').addEventListener('change', e => {
   const file = e.target.files[0];
   e.target.value = '';
   if (file) loadPaperImage(file);
-  else revertRatio();
 });
-$('imageInput').addEventListener('cancel', revertRatio);
-function revertRatio() {
-  if ($('ratioSelect').value === 'img' && !state.bg) { $('ratioSelect').value = lastRatio; applyRatioSelect(); }
-}
-$('changeImage').addEventListener('click', () => $('imageInput').click());
+$('addImage').addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('imageInput').click(); }
+});
 
 async function loadPaperImage(file) {
   const img = new Image();
   img.src = URL.createObjectURL(file);
-  try { await img.decode(); } catch { toast(t('imgFail')); revertRatio(); return; }
+  try { await img.decode(); } catch { toast(t('imgFail')); return; }
   if (state.bg) URL.revokeObjectURL(state.bg.src);
   state.bg = img;
   updateImgOption();
@@ -1929,7 +1935,8 @@ async function loadPaperImage(file) {
   applyRatioSelect();
 }
 function updateImgOption() {
-  $('imgOption').textContent = state.bg ? t('imagePaper') : t('addImage');
+  $('imgOption').hidden = $('imgOption').disabled = !state.bg;   // 이미지를 넣은 뒤에만 목록에 '이미지'
+  $('addImage').textContent = state.bg ? t('changeImage') : t('addImage');
 }
 $('ratioW').addEventListener('input', applyRatioSelect);
 $('ratioH').addEventListener('input', applyRatioSelect);
