@@ -778,7 +778,20 @@
   .grid-overlay i { grid-column: 1 / -1; border-top: 1px solid rgba(230,30,80,.6); }
   .grid-overlay i:nth-child(even) { background: rgba(230,30,80,.07); }
   .grid-overlay i:last-child { border-bottom: 1px solid rgba(230,30,80,.6); }
-  html.mobile .grid-overlay { display: none !important; }
+  /* 모바일: G 키 대신 종이 도구의 [기준선] 버튼. 겹쳐 보이는 선은 모바일 배치(단 252 | 14 | 232 | 14 | 종이, 줄 5개)에 맞춤 */
+  #gridBtn { display: none; }
+  html.mobile #gridBtn { display: inline-block; }
+  html.mobile #gridBtn[aria-pressed="true"] { background: #000; color: #fff; }
+  html.mobile body.show-grid .grid-overlay {
+    background: linear-gradient(to right,
+      rgba(73,134,255,.08) 0 calc(252px * var(--m)), transparent calc(252px * var(--m)) calc(266px * var(--m)),
+      rgba(73,134,255,.08) calc(266px * var(--m)) calc(498px * var(--m)), transparent calc(498px * var(--m)) calc(512px * var(--m)),
+      rgba(73,134,255,.08) calc(512px * var(--m)));
+  }
+  html.mobile .grid-overlay i:nth-child(n+6) { display: none; }
+  html.mobile .grid-overlay i:nth-child(5) { border-bottom: 1px solid rgba(230,30,80,.6); }
+  /* 작품 설명 05: 컴퓨터용 문장 / 모바일용 문장 */
+  html.mobile .desk-only, html:not(.mobile) .mobile-only { display: none; }
 
   /* 대기 화면: 다시 온 사람은 눌러서 건너뛸 수 있음 */
   .skip-hint { margin-top: 18px; text-align: center; color: #9a9a9a; font-size: 14px; }
@@ -943,6 +956,8 @@
       <input id="imageInput" type="file" accept="image/*" hidden>
       <button type="button" class="plain" id="resetView" data-i18n="resetView">보기 처음으로</button>
       <button type="button" class="plain" id="rotate90" data-i18n="rotate90">90° 회전</button>
+      <!-- 모바일 전용: G 키 대신 기준선(그리드) 켜고 끄기 -->
+      <button type="button" class="plain" id="gridBtn" data-i18n="gridBtn" aria-pressed="false">기준선</button>
       <p class="credit">creative: studio 104<br>@dezukalee</p>
     </div>
     <div class="paper-zone" id="paperZone">
@@ -1044,7 +1059,7 @@ const state = {
    0. 언어 (한국어 / English)
    ===================================================================== */
 /* 작품 설명 (2026-12-07 축약): 이 작업(type)만 다룸. 3인칭·담담한 기록문, 끝 문장만 1인칭
-   구조 (2026-12-07 슬기와민 캡션의 사고 흐름 참고: 계기 → '나에게는' 다르게 읽힌 관점 → 작업의 정의 → 하는 일): 물음(인간 너머의 인간, 문자는 어디로) → 관점(문자는 이미 몸을 잃었다, 몸 없는 것은 흔적도 없다) → 목적(문자가 있었음을 증명할 자국) → type의 정의·찍기·판권(기록) → 번호 항목 01~05(작동 방식) → 맺는 문장 → 크레딧
+   구조 (2026-12-07 슬기와민 캡션의 사고 흐름 참고: 계기 → '나에게는' 다르게 읽힌 관점 → 작업의 정의 → 하는 일): 물음(인간 너머의 인간, 문자는 어디로) → 관점(문자는 이미 몸을 잃었다, 몸 없는 것은 흔적도 없다) → 목적(문자가 있었음을 증명할 자국) → type의 정의·찍기·판권(기록) → 번호 항목 01~05(작동 방식, 05 = 기준선: 컴퓨터는 G 키, 모바일은 [기준선] 버튼 — .desk-only/.mobile-only로 문장을 나눔) → 맺는 문장 → 크레딧
    항목: '! 제목' = 메인 제목, '# 제목' = 굵은 소제목(지금은 안 씀), '+ 이름 | 내용' = 번호 항목(01, 02… 자동),
          '= 이름 | 내용' = 크레딧 한 줄, 그 밖 = 문단 */
 const EXPLAIN_SRC = {
@@ -1058,7 +1073,7 @@ const EXPLAIN_SRC = {
     '+ 한 자씩, 판 짜기 | 한 자씩 찍거나, 몸이 맞닿게 판을 짜 한 번에 누른다.',
     '+ 손의 흔적 | 오래 누르면 짙고, 서둘러 놓으면 끌리며 빠진다. 판은 누른 시간만큼 잉크가 묻는다. 같은 자국은 두 번 없다.',
     '+ 양각과 음각 | 양각은 돋운 글자를, 음각은 바탕을 찍는다. 옛 인쇄처럼 강조는 음각으로.',
-    '+ 대기 화면 | 같은 과정의 축약이다. 뒤집힌 활자가 하나씩 찍히며&nbsp;‘활자’로&nbsp;읽힌다.',
+    '+ 기준선 | <span class="desk-only">G 키를 누르면 활자들을 맞출 기준들이 보인다.</span><span class="mobile-only">종이 도구의 [기준선]을 누르면 활자들을 맞출 기준들이 보인다. 한 번 더 누르면 사라진다.</span>',
     '번거로움이 무가치하냐고 묻는다면 나는 아니라고 믿고 싶을 뿐이다.',
     '= 작업 | dezukalee',
     '= 크리에이티브 | studio 104',
@@ -1076,7 +1091,7 @@ const EXPLAIN_SRC = {
     '+ Piece or forme | Stamp one at a time, or set a forme body to body and press it at once.',
     '+ The hand | A long press inks darker; a hurried release drags and thins. A forme takes ink for as long as it is held. No impression comes out twice.',
     '+ Relief and intaglio | Relief prints the raised letter; intaglio prints the ground. As in early printing, emphasis goes in intaglio.',
-    '+ Waiting screen | The same process in brief: reversed type, stamped one by one, becomes the word “type.”',
+    '+ Guides | <span class="desk-only">Press G to show the guides for aligning type.</span><span class="mobile-only">Tap [Guides] among the paper tools to show the guides for aligning type. Tap again to hide them.</span>',
     'If asked whether such trouble is worthless, I can only say I want to believe it is not.',
     '= Work | dezukalee',
     '= Creative | studio 104',
@@ -1128,7 +1143,7 @@ const I18N = {
     relief: '양각', intaglio: '음각',
     flat: '평면', view3d: '3D',
     a4p: 'A4 세로', a4l: 'A4 가로', square: '정사각', custom: '직접 입력',
-    resetView: '보기 처음으로', rotate90: '90° 회전',
+    resetView: '보기 처음으로', rotate90: '90° 회전', gridBtn: '기준선',
     addImage: '이미지 넣기', imagePaper: '이미지', changeImage: '이미지 바꾸기',
     imgFail: '이미지를 읽지 못했어요.',
     newPrint: '새로찍기', export: '내보내기', about: '작품 설명',
@@ -1173,7 +1188,7 @@ const I18N = {
     relief: 'Relief', intaglio: 'Intaglio',
     flat: 'Flat', view3d: '3D',
     a4p: 'A4 portrait', a4l: 'A4 landscape', square: 'Square', custom: 'Custom',
-    resetView: 'Reset view', rotate90: 'Rotate 90°',
+    resetView: 'Reset view', rotate90: 'Rotate 90°', gridBtn: 'Guides',
     addImage: 'Add image', imagePaper: 'Image', changeImage: 'Change image',
     imgFail: 'Could not read the image.',
     newPrint: 'New print', export: 'Export', about: 'About',
@@ -3035,8 +3050,13 @@ $('archiveClear').addEventListener('click', () => {
 window.addEventListener('keydown', e => {
   if (e.code !== 'KeyG' || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target.closest && e.target.closest('input, select, textarea')) return;
-  document.body.classList.toggle('show-grid');
+  toggleGrid();
 });
+function toggleGrid() {
+  const on = document.body.classList.toggle('show-grid');
+  $('gridBtn').setAttribute('aria-pressed', on);
+}
+$('gridBtn').addEventListener('click', toggleGrid);
 
 /* =====================================================================
    기타
