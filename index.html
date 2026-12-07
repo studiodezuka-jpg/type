@@ -658,6 +658,7 @@
   html.mobile .paper-tools select { flex-shrink: 0; width: calc(100px * var(--m)); }   /* 사파리 기본 화살표 자리까지 — 84면 'A4 세로'가 'A4 세'로 잘림 */
   html.mobile button, html.mobile select, html.mobile label { -webkit-tap-highlight-color: transparent; }
   html.mobile .paper-tools [data-short] { font-size: 0 !important; }
+  html.img-in-select #addImage { display: none !important; }   /* 사파리 외: 목록 안 '이미지 넣기…'로 */
   html.mobile .paper-tools [data-short]::after { content: attr(data-short); font-size: calc(13px * var(--m)); }
 
   /* 활자 설정 2단: 왼쪽 = 미리보기(1~2줄) + 활자 면(3~5줄) / 오른쪽 = 크기·두께·잉크 빠짐·투명도·색 */
@@ -931,11 +932,13 @@
         <option value="sq" data-i18n="square">정사각</option>
         <option value="custom" data-i18n="custom">직접 입력</option>
         <option value="img" id="imgOption" data-i18n="imagePaper" hidden disabled>이미지</option>
+        <option value="addimg" id="addImgOption" hidden disabled>이미지 넣기…</option>
       </select>
       <span class="custom-ratio" id="customRatio" hidden>
         <input id="ratioW" type="number" min="1" value="210"> × <input id="ratioH" type="number" min="1" value="297">
       </span>
-      <!-- 이미지 넣기/바꾸기: label이라 누르면 브라우저가 바로 파일 창을 엶 (맥 사파리 포함) -->
+      <!-- 사파리 외 브라우저: 이 버튼은 숨기고 목록의 '이미지 넣기…'로 엶 (html.img-in-select)
+           이미지 넣기/바꾸기: label이라 누르면 브라우저가 바로 파일 창을 엶 (맥 사파리 포함) -->
       <label class="plain" id="addImage" for="imageInput" role="button" tabindex="0">이미지 넣기</label>
       <input id="imageInput" type="file" accept="image/*" hidden>
       <button type="button" class="plain" id="resetView" data-i18n="resetView">보기 처음으로</button>
@@ -1041,12 +1044,13 @@ const state = {
    0. 언어 (한국어 / English)
    ===================================================================== */
 /* 작품 설명 (2026-12-07 축약): 이 작업(type)만 다룸. 3인칭·담담한 기록문, 끝 문장만 1인칭
-   구조: 도입 두 문단(무엇 / 활자의 몸과 디지털 폰트) → 번호 항목 01~07(작동 방식) → 맺는 문장 → 크레딧
+   구조: 첫 물음(트랜스휴먼 시대에 문자는 어디로 가는가) → 도입 두 문단(무엇 / 활자의 몸과 디지털 폰트) → 번호 항목 01~07(작동 방식) → 맺는 문장 → 크레딧
    항목: '! 제목' = 메인 제목, '# 제목' = 굵은 소제목(지금은 안 씀), '+ 이름 | 내용' = 번호 항목(01, 02… 자동),
          '= 이름 | 내용' = 크레딧 한 줄, 그 밖 = 문단 */
 const EXPLAIN_SRC = {
   ko: [
     '! A/D-01-type',
+    '언젠가 인간 너머의 인간이 생각만으로 서로에게 닿는다면, 문자라는 개념은 사라질지도 모른다. 그때 문자는 어디로 가는가. 이 작업은 그 물음에서 시작되었다.',
     'type은 디지털 폰트 한 벌을 금속활자 한 벌로 바꾸는 웹 작업이다. 글자마다 몸이 생기고, 그 몸은 화면 속 종이에 한 자씩 찍힌다.',
     '활자는 글자를 같은 규격의 낱낱의 몸으로 떼어 낸 것이다. 어디서나 같은 모양을 찍어 내 베껴 쓰던 글을 대량으로 만들었고, 서로 다른 손의 글씨를 누구나 읽는 규격으로 묶었다. 디지털 폰트는 그 몸을 지웠다. 글자는 무게도 부피도 없이 불려 나와 닳지 않는다. type은 글자에 몸을 되돌려 준다.',
     '+ 찍기 | 활자 면의 글자는 좌우가 뒤집혀 있다. 꺼내 들어 뒤집고 종이에 누른다. 자국은 되돌릴 수 없다.',
@@ -1065,6 +1069,7 @@ const EXPLAIN_SRC = {
   ],
   en: [
     '! A/D-01-type',
+    'Someday, those beyond the human may reach one another by thought alone, and the very idea of writing may fade. Where, then, do letters go? This work began with that question.',
     'type is a web-based work that turns one digital font into one set of metal type. Each letter is given a body, stamped one at a time onto paper on screen.',
     'Movable type cuts writing into individual bodies of one standard. Printing the same shape anywhere, it turned hand-copied text into mass production and many hands into one script anyone could read. The digital font erased that body: letters arrive without weight or volume and never wear out. type gives them their bodies back.',
     '+ Stamping | Each face bears its letter in reverse. Pick it up, turn it over, press. An impression cannot be undone.',
@@ -2150,8 +2155,28 @@ function setPaperRatio(rw, rh) {
   redrawPaper();
   layoutSheet();
 }
+/* 사파리(맥 사파리, 아이폰·아이패드의 모든 브라우저 = WebKit)는 목록에서 고른 뒤 파일 창을 여는 것을 막음
+   → 그 밖의 브라우저(크롬·엣지·파이어폭스·웨일·안드로이드 등)는 '이미지 넣기'를 종이 비율 목록 안에 넣고,
+   사파리는 따로 된 '이미지 넣기' 버튼을 그대로 씀 */
+const SAFARI_LIKE = (() => {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const desktopSafari = /AppleWebKit/.test(ua) && /Safari/.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|Android|Whale|SamsungBrowser/.test(ua);
+  return ios || desktopSafari;
+})();
+if (!SAFARI_LIKE) {
+  document.documentElement.classList.add('img-in-select');
+  $('addImgOption').hidden = $('addImgOption').disabled = false;
+}
+let lastRatio = $('ratioSelect').value;
 function applyRatioSelect() {
   const v = $('ratioSelect').value;
+  if (v === 'addimg') {                       // 목록에서 '이미지 넣기…' → 목록은 원래 값으로 되돌리고 파일 창
+    $('ratioSelect').value = lastRatio;
+    $('imageInput').click();
+    return;
+  }
+  lastRatio = v;
   $('customRatio').hidden = v !== 'custom';
   if (v === 'img') {
     if (!state.bg) return;   // (이미지를 넣기 전에는 목록에 '이미지'가 없음)
@@ -2191,6 +2216,7 @@ function updateImgOption() {
   $('imgOption').hidden = $('imgOption').disabled = !state.bg;   // 이미지를 넣은 뒤에만 목록에 '이미지'
   $('addImage').textContent = state.bg ? t('changeImage') : t('addImage');
   $('addImage').dataset.short = state.bg ? t('shChange') : t('shImage');
+  $('addImgOption').textContent = (state.bg ? t('changeImage') : t('addImage')) + '…';
 }
 // 모바일 종이 도구에 쓰는 줄인 이름
 function applyShortLabels() {
