@@ -356,10 +356,17 @@
   }
   body.holding, body.holding * { cursor: grabbing !important; }
   .deck-none { padding-top: calc(20px * var(--m)); font-size: calc(15px * var(--m)); color: #888; }
-  /* 컴퓨터: '활자 면'(활자 설정 맨 아래)을 칸 아래쪽에 붙이고 높이를 그리드 줄(150)과 같게
-     → 윗선 = 작품 설명 칸 윗선. 위쪽 슬라이더 높이가 브라우저마다 달라도 이 선은 그리드에 고정됨 */
+  /* 컴퓨터: 활자 설정 칸의 가로선 두 개를 그리드에 고정
+     ① '색' 칸 아랫변 = 활자덱 아랫선(516)   ② '활자 면' 윗선 = 작품 설명 제목 윗선(536)
+     - '활자 면' = 사이 20 + 그리드 줄 150 = 170, 칸 아래쪽(686)에 붙음 → 그 윗변이 516
+     - 미리보기(맨 위, 50~166)와 '색' 사이의 칸들은 margin-top: auto로 고르게 벌림 → '색' 칸 아랫변이 516에 닿음
+       (최소 사이 12. 슬라이더 높이가 브라우저마다 조금 달라도 두 선은 그대로) */
+  html:not(.mobile) .z-ctrl { gap: calc(12px * var(--m)); }
+  html:not(.mobile) .z-ctrl > .ctrl:not(:last-child) { margin-top: auto; }   /* 남는 높이는 미리보기~색 사이에만 고르게 */
+  html:not(.mobile) .z-ctrl > .ctrl:last-child { margin-top: calc(-12px * var(--m)); }   /* 색 칸과는 사이 없이 바로 (사이 20은 '활자 면' 안에) */
   html:not(.mobile) .z-ctrl > .ctrl:last-child {
-    margin-top: auto; flex-shrink: 0; height: calc(150px * var(--m)); justify-content: flex-start;
+    flex-shrink: 0; box-sizing: border-box; height: calc(170px * var(--m)); padding-top: calc(20px * var(--m));
+    justify-content: flex-start;
   }
 
   /* 활자 설정 (#B6A4A4 존) */
@@ -391,6 +398,8 @@
   .swatches input::-webkit-color-swatch-wrapper { padding: 0; }
   .swatches input::-webkit-color-swatch { border: 0; }
   .swatches .on { outline-width: calc(3px * var(--m)); }
+  /* 최근 색 칸은 처음부터 4칸 자리를 잡아 둠 (빈 칸 = 옅은 점선) → 색을 써도 칸 높이가 변하지 않음 */
+  .swatches .slot { height: calc(24.5px * var(--m)); outline: calc(1px * var(--m)) dashed #c8c8c8; outline-offset: calc(-1px * var(--m)); }
   .seg { display: flex; }
   .seg.vertical { flex-direction: column; }
   .seg button {
@@ -1682,7 +1691,7 @@ $('weightInput').addEventListener('input', e => {
   renderDeck(); updatePreview();
 });
 // 색: 고르는 칸 하나 + 찍을 때 썼던 색이 빈 칸에 차례로 쌓임 (최대 7개)
-const RECENT_MAX = 7;
+const RECENT_MAX = 4;   // 한 줄(4칸)만: 색 칸 높이를 고정해 활자덱 아랫선에 맞춤
 function setColor(color) {
   state.color = color.toLowerCase();
   $('inkInput').value = state.color;
@@ -1705,12 +1714,17 @@ function renderSwatches() {
     b.addEventListener('click', () => setColor(color));
     box.appendChild(b);
   }
+  box.querySelectorAll(".slot").forEach(x => x.remove());
+  for (let i = state.recent.length; i < RECENT_MAX; i++) {
+    const e = document.createElement("span"); e.className = "slot"; box.appendChild(e);
+  }
   // 지금 색과 같은 칸 표시 (같은 색이 최근 칸에 있으면 그 칸, 아니면 고르는 칸)
   const match = [...box.querySelectorAll('button')].find(b => b.title === state.color);
   box.querySelectorAll('.on').forEach(x => x.classList.remove('on'));
   (match || $('inkInput')).classList.add('on');
 }
 $('inkInput').addEventListener('input', e => setColor(e.target.value));
+renderSwatches();   // 빈 최근 색 칸 자리를 처음부터 그림
 document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => {
   state.mode = b.dataset.mode;
   document.querySelectorAll('#modeSeg button').forEach(x => x.classList.toggle('on', x === b));
