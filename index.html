@@ -655,7 +655,7 @@
   html.mobile .paper-tools .seg button, html.mobile .paper-tools .plain, html.mobile .paper-tools select {
     padding: 0 calc(6px * var(--m)); font-size: calc(12.5px * var(--m));
   }
-  html.mobile .paper-tools select { flex-shrink: 1; min-width: calc(58px * var(--m)); max-width: calc(84px * var(--m)); }
+  html.mobile .paper-tools select { flex-shrink: 0; width: calc(100px * var(--m)); }   /* 사파리 기본 화살표 자리까지 — 84면 'A4 세로'가 'A4 세'로 잘림 */
   html.mobile button, html.mobile select, html.mobile label { -webkit-tap-highlight-color: transparent; }
   html.mobile .paper-tools [data-short] { font-size: 0 !important; }
   html.mobile .paper-tools [data-short]::after { content: attr(data-short); font-size: calc(13px * var(--m)); }
