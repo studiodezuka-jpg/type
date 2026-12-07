@@ -528,6 +528,13 @@
   .desc h2 { font-size: inherit; font-weight: 700; margin-bottom: 0.65em; }   /* 소제목 ('# ', 지금은 안 씀) */
   .desc p + p { margin-top: 0.65em; }
   .desc p + h2 { margin-top: 1.6em; }
+  /* 번호 항목 (작동 방식 01~07): 번호는 회색 작은 글자로 왼쪽 칸, 이름은 굵게 이어 씀 */
+  .desc .notes { list-style: none; margin: 0.9em 0 0; padding: 0; }
+  .desc .notes li { display: grid; grid-template-columns: 1.6em 1fr; align-items: baseline; }
+  .desc .notes li + li { margin-top: 0.5em; }
+  .desc .notes .no { color: #8d8d8d; font-size: 0.8em; font-weight: 500; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+  .desc .notes b { font-weight: 800; margin-right: 0.15em; }
+  .desc .notes + p { margin-top: 0.9em; }
   /* 한국어는 한 단계 더 굵게 (본문 600 · 소제목 800) */
   html[lang="ko"] .desc { font-weight: 600; }
   html[lang="ko"] .desc h2 { font-weight: 800; }
@@ -1033,22 +1040,22 @@ const state = {
 /* =====================================================================
    0. 언어 (한국어 / English)
    ===================================================================== */
-/* 작품 설명 (2026-12-06 최종): 이 작업(type)만 다룸. 시리즈 A/D 설명은 뺌 (A/D의 다른 방법론과 섞여 보여서)
-   문체: 슬기와민 작업 설명처럼 3인칭·담담한 기록문 (무엇인가 → 배경 → 구조·작동 방식 → 양각/음각 → 대기 화면·내보내기)
-   두 언어 모두 줄글 (칸 폭에 맞춰 흐름, keep-all + text-wrap: pretty)
-   항목: '! 제목' = 메인 제목, '# 제목' = 굵은 소제목(지금은 안 씀), '= 이름 | 내용' = 크레딧 한 줄, 그 밖 = 문단 */
+/* 작품 설명 (2026-12-07 축약): 이 작업(type)만 다룸. 3인칭·담담한 기록문, 끝 문장만 1인칭
+   구조: 도입 두 문단(무엇 / 활자의 몸과 디지털 폰트) → 번호 항목 01~07(작동 방식) → 맺는 문장 → 크레딧
+   항목: '! 제목' = 메인 제목, '# 제목' = 굵은 소제목(지금은 안 씀), '+ 이름 | 내용' = 번호 항목(01, 02… 자동),
+         '= 이름 | 내용' = 크레딧 한 줄, 그 밖 = 문단 */
 const EXPLAIN_SRC = {
   ko: [
     '! A/D-01-type',
-    'type은 디지털 폰트 한 벌을 금속활자 한 벌로 바꾸는 웹 작업이다. 불러온 폰트의 글자마다 몸이 생기고, 그 몸은 화면 속 종이 위에 한 자씩 찍힌다.',
-    '활자는 글자를 낱낱의 몸으로 떼어 낸 것이다. 같은 높이와 규격으로 주조된 몸은 어디서 찍어도 같은 모양을 남겼고, 손으로 베껴 쓰던 글은 이로써 대량으로 만들어질 수 있었다. 서로 다른 손의 글씨는 누구나 읽을 수 있는 하나의 규격이 되었다.',
-    '디지털 폰트는 그 몸을 지웠다. 글자는 무게도 부피도 없이 불려 나오고, 몇 번을 써도 닳지 않는다. type은 글자에 몸을 되돌려 준다. 활자의 면에는 좌우가 뒤집힌 글자가 새겨지고, 사용자는 활자를 꺼내 들어 뒤집고 종이에 눌러 찍는다. 찍힌 자국은 되돌릴 수 없다.',
-    '한글 금속활자는 본래 음절 한 자를 한 몸으로 주조했다. 활자덱은 그 방식대로 음절로 놓을 수도, 디지털 폰트가 글자를 짜는 방식대로 자모로 나누어 놓을 수도 있다. 자모의 덱은 역사의 재현이 아니라 번역이다.',
-    '찍는 방식은 둘이다. 한 자씩 찍거나, 판을 짠다. 판 짜기에서 활자는 종이 위에 먼저 놓이고, 옆 활자와 몸이 맞닿으며 줄을 이룬다. 판이 다 짜이면 한 번에 누른다.',
-    '자국은 손을 따른다. 오래 누를수록 잉크가 짙게 묻고, 서둘러 놓으면 움직인 쪽으로 끌리며 빠진다. 판을 누를 때는 누르고 있던 시간이 잉크의 양이 된다. 같은 활자도 같은 자국을 두 번 남기지 않는다.',
-    '면은 양각과 음각 가운데 고른다. 양각은 돋운 글자를 찍어 글자를 남기고, 음각은 바탕을 찍어 글자를 비운다. 옛 인쇄에서 음각이 강조에 쓰였듯, 여기서도 강조할 글자는 음각으로 찍는다.',
-    '내보낸 종이에는 판 번호, 글꼴, 날짜, 찍은 활자의 수가 판권으로 남는다. 번호는 이 브라우저에서 내보낸 순서를 따른다.',
-    '대기 화면은 같은 과정을 줄여 보여 준다. 좌우가 뒤집힌 활자가 먼저 놓이고, 하나씩 찍혀 읽을 수 있는 낱말 ‘활자’가 된다.',
+    'type은 디지털 폰트 한 벌을 금속활자 한 벌로 바꾸는 웹 작업이다. 글자마다 몸이 생기고, 그 몸은 화면 속 종이에 한 자씩 찍힌다.',
+    '활자는 글자를 같은 규격의 낱낱의 몸으로 떼어 낸 것이다. 어디서나 같은 모양을 찍어 내 베껴 쓰던 글을 대량으로 만들었고, 서로 다른 손의 글씨를 누구나 읽는 규격으로 묶었다. 디지털 폰트는 그 몸을 지웠다. 글자는 무게도 부피도 없이 불려 나와 닳지 않는다. type은 글자에 몸을 되돌려 준다.',
+    '+ 찍기 | 활자 면의 글자는 좌우가 뒤집혀 있다. 꺼내 들어 뒤집고 종이에 누른다. 자국은 되돌릴 수 없다.',
+    '+ 음절과 자모 | 한글 금속활자는 본래 음절 하나를 한 몸으로 주조했다. 덱은 그대로 음절로, 또는 디지털 폰트처럼 자모로 놓는다. 자모 덱은 역사의 재현이 아니라 번역이다.',
+    '+ 한 자씩, 판 짜기 | 한 자씩 찍거나, 활자를 먼저 놓아 몸이 맞닿은 줄로 판을 짠 뒤 한 번에 누른다.',
+    '+ 손의 흔적 | 오래 누르면 짙고, 서둘러 놓으면 움직인 쪽으로 끌리며 빠진다. 판은 누른 시간만큼 잉크가 묻는다. 같은 자국은 두 번 나오지 않는다.',
+    '+ 양각과 음각 | 양각은 돋운 글자를, 음각은 바탕을 찍어 글자를 비운다. 옛 인쇄처럼 강조는 음각으로 한다.',
+    '+ 판권 | 내보낸 종이에 판 번호·글꼴·날짜·찍은 활자 수가 남는다. 번호는 이 브라우저에서 내보낸 순서다.',
+    '+ 대기 화면 | 같은 과정의 축약이다. 뒤집힌 활자가 하나씩 찍히며&nbsp;‘활자’로&nbsp;읽힌다.',
     '번거로움이 무가치하냐고 묻는다면 나는 아니라고 믿고 싶을 뿐이다.',
     '= 작업 | dezukalee',
     '= 크리에이티브 | studio 104',
@@ -1058,15 +1065,15 @@ const EXPLAIN_SRC = {
   ],
   en: [
     '! A/D-01-type',
-    'type is a web-based work that turns one digital font into one set of metal type. Each letter of the loaded font is given a body, and the body is stamped, one at a time, onto a sheet of paper on screen.',
-    'Movable type separates writing into individual bodies. Cast to a common height and standard, each body leaves the same shape wherever it is printed, and text once copied by hand could now be produced in quantity. Handwriting from many hands became a single standard anyone could read.',
-    'The digital font erased that body. Letters are summoned without weight or volume, and never wear out however often they are used. type gives the letters their bodies back. The face of each piece carries its letter in reverse; the user picks it up, turns it over and presses it onto the paper. An impression cannot be undone.',
-    'Korean metal type was originally cast one syllable to a body. The case can be laid out in syllables, in that manner, or divided into jamo, the way a digital font assembles its letters. The jamo case is not a reconstruction of history but a translation.',
-    'There are two ways to print: one piece at a time, or by setting a forme. In a forme, the type is first laid on the paper, where each body meets the next to form a line. When the forme is set, it is pressed at once.',
-    'The impression follows the hand. The longer the press, the darker the ink; set down in a hurry, it drags and thins in the direction of the movement. When a forme is pressed, the time it is held becomes the amount of ink. The same piece never leaves the same impression twice.',
-    'The face is set in relief or intaglio. Relief prints the raised letter and leaves the letter; intaglio prints the ground and leaves the letter empty. As intaglio was used for emphasis in early printing, letters to be stressed are stamped in intaglio here.',
-    'Each exported sheet carries a colophon: its print number, typeface, date and the number of pieces stamped. Numbers follow the order of export in this browser.',
-    'The waiting screen performs the same process in brief: reversed type is set first, then stamped one by one until it reads as a word, “type.”',
+    'type is a web-based work that turns one digital font into one set of metal type. Each letter is given a body, stamped one at a time onto paper on screen.',
+    'Movable type cuts writing into individual bodies of one standard. Printing the same shape anywhere, it turned hand-copied text into mass production and many hands into one script anyone could read. The digital font erased that body: letters arrive without weight or volume and never wear out. type gives them their bodies back.',
+    '+ Stamping | Each face bears its letter in reverse. Pick it up, turn it over, press. An impression cannot be undone.',
+    '+ Syllables and jamo | Korean metal type was cast one syllable to a body. The case holds syllables that way, or jamo as a digital font builds letters. The jamo case is a translation, not a reconstruction of history.',
+    '+ Piece or forme | Stamp one at a time, or set a forme: pieces laid body to body in lines, pressed at once.',
+    '+ The hand | A long press inks darker; a hurried release drags and thins along the movement. A forme takes ink for as long as it is held. No impression comes out twice.',
+    '+ Relief and intaglio | Relief prints the raised letter; intaglio prints the ground, leaving the letter empty. As in early printing, emphasis goes in intaglio.',
+    '+ Colophon | Exported sheets record print number, typeface, date and pieces stamped, numbered in export order in this browser.',
+    '+ Waiting screen | The same process in brief: reversed type, stamped one by one, becomes the word “type.”',
     'If asked whether such trouble is worthless, I can only say I want to believe it is not.',
     '= Work | dezukalee',
     '= Creative | studio 104',
@@ -1079,9 +1086,19 @@ const EXPLAIN_SRC = {
 const markHangul = s => s.replace(/[ᄀ-ᇿ㄰-㆏가-힣]+(?: [ᄀ-ᇿ㄰-㆏가-힣]+)*/g, m => `<span class="hg">${m}</span>`);
 // '= 이름 | 내용' 줄이 이어지면 캡션 끝의 크레딧 표 하나로 묶음
 const EXPLAIN = Object.fromEntries(Object.entries(EXPLAIN_SRC).map(([k, items]) => {
-  let html = '', rows = '';
-  const flush = () => { if (rows) html += `<dl class="credits">${rows}</dl>`; rows = ''; };
+  let html = '', rows = '', notes = '', n = 0;
+  const flush = () => {
+    if (rows) html += `<dl class="credits">${rows}</dl>`; rows = '';
+    if (notes) html += `<ol class="notes">${notes}</ol>`; notes = '';
+  };
   for (const x of items) {
+    if (x.startsWith('+ ')) {   // 번호 항목: 01  이름 내용
+      if (rows) flush();
+      const [dt, dd] = x.slice(2).split('|').map(s => s.trim());
+      notes += `<li><span class="no">${String(++n).padStart(2, '0')}</span><p><b>${dt}</b> ${dd}</p></li>`;
+      continue;
+    }
+    if (notes) flush();
     if (x.startsWith('= ')) {
       const [dt, dd] = x.slice(2).split('|').map(s => s.trim());
       rows += `<dt>${markHangul(dt)}</dt><dd>${markHangul(dd)}</dd>`;
