@@ -649,11 +649,11 @@
   html.mobile .z-paper { grid-row: 1 / 6; }
   html.mobile .z-paper { gap: calc(12px * var(--m)); }
   /* 모바일: 종이 도구를 한 줄로 — 줄인 이름(data-short)만 보이고, 사이·안쪽 여백을 줄임 */
-  html.mobile .paper-tools { flex-wrap: nowrap; gap: calc(5px * var(--m)); overflow-x: auto; scrollbar-width: none; }
+  html.mobile .paper-tools { flex-wrap: nowrap; gap: calc(4px * var(--m)); overflow-x: auto; scrollbar-width: none; }
   html.mobile .paper-tools::-webkit-scrollbar { display: none; }
   html.mobile .paper-tools > * { flex-shrink: 0; white-space: nowrap; }
   html.mobile .paper-tools .seg button, html.mobile .paper-tools .plain, html.mobile .paper-tools select {
-    padding: 0 calc(6px * var(--m)); font-size: calc(12.5px * var(--m));
+    padding: 0 calc(5px * var(--m)); font-size: calc(12.5px * var(--m));   /* 아이폰 SE 영어(사파리는 Image 버튼이 더 있음)에서도 [Grid]까지 한 줄에 보이게 5 */
   }
   html.mobile .paper-tools select { flex-shrink: 0; width: calc(100px * var(--m)); }   /* 사파리 기본 화살표 자리까지 — 84면 'A4 세로'가 'A4 세'로 잘림 */
   html.mobile button, html.mobile select, html.mobile label { -webkit-tap-highlight-color: transparent; }
@@ -688,12 +688,12 @@
   html.mobile .z-bottom .file-tools button + button { border-top: calc(2px * var(--m)) solid #000; border-left: 0; }
   html.mobile .z-bottom .lang-seg {
     position: static; grid-column: 1; grid-row: 5; justify-self: end; align-self: stretch;
-    width: calc(116px * var(--m));
+    width: calc(119px * var(--m));   /* 칼럼 2단째(133~252)에 맞춤 */
   }
   html.mobile .z-bottom .lang-seg button { height: 100%; }
   html.mobile .desc-btn {
     display: block; grid-column: 1; grid-row: 5; justify-self: start;
-    width: calc(122px * var(--m)); height: 100%;
+    width: calc(119px * var(--m)); height: 100%;   /* 칼럼 1단째(0~119)에 맞춤 */
     border: calc(2px * var(--m)) solid #000; background: #fff; cursor: pointer;
     font-weight: 600; font-size: calc(14px * var(--m));
   }
@@ -777,17 +777,21 @@
   }
   .grid-overlay i { grid-column: 1 / -1; border-top: 1px solid rgba(230,30,80,.6); }
   .grid-overlay i:nth-child(even) { background: rgba(230,30,80,.07); }
-  .grid-overlay i:last-child { border-bottom: 1px solid rgba(230,30,80,.6); }
+  .grid-overlay i:last-of-type { border-bottom: 1px solid rgba(230,30,80,.6); }
   /* 모바일: G 키 대신 종이 도구의 [기준선] 버튼. 겹쳐 보이는 선은 모바일 배치(단 252 | 14 | 232 | 14 | 종이, 줄 5개)에 맞춤 */
   #gridBtn { display: none; }
   html.mobile #gridBtn { display: inline-block; }
   html.mobile #gridBtn[aria-pressed="true"] { background: #000; color: #fff; }
-  html.mobile body.show-grid .grid-overlay {
-    background: linear-gradient(to right,
-      rgba(73,134,255,.08) 0 calc(252px * var(--m)), transparent calc(252px * var(--m)) calc(266px * var(--m)),
-      rgba(73,134,255,.08) calc(266px * var(--m)) calc(498px * var(--m)), transparent calc(498px * var(--m)) calc(512px * var(--m)),
-      rgba(73,134,255,.08) calc(512px * var(--m)));
+  /* 모바일 칼럼 8개 (사이 14): 활자덱 2단(119+14+119 = 252) | 활자 설정 2단(109+14+109 = 232, 안쪽 2단과 같음) | 종이 4단(남은 폭을 똑같이)
+     폰마다 종이 폭이 456~500쯤이라 4단이면 한 단이 활자 설정 단(109)과 비슷함 */
+  .grid-overlay .cols { display: none; }
+  html.mobile body.show-grid .grid-overlay { background: none; }
+  html.mobile body.show-grid .grid-overlay .cols {
+    display: grid; position: absolute; inset: 0;
+    grid-template-columns: calc(119px * var(--m)) calc(119px * var(--m)) calc(109px * var(--m)) calc(109px * var(--m)) repeat(4, minmax(0, 1fr));
+    column-gap: calc(14px * var(--m));
   }
+  .grid-overlay .cols s { background: rgba(73,134,255,.1); border-left: 1px solid rgba(73,134,255,.35); border-right: 1px solid rgba(73,134,255,.35); }
   html.mobile .grid-overlay i:nth-child(n+6) { display: none; }
   html.mobile .grid-overlay i:nth-child(5) { border-bottom: 1px solid rgba(230,30,80,.6); }
   /* 작품 설명 05: 컴퓨터용 문장 / 모바일용 문장 */
@@ -859,7 +863,7 @@
 <!-- 3) 작업 화면 (Figma '메인 화면') -->
 <div id="app">
   <!-- 그리드 보기 (G 키): 단 10개(116 · 사이 20) + 줄 7개를 겹쳐 보여 줌 -->
-  <div class="grid-overlay" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="grid-overlay" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b class="cols"><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s></b></div>
   <!-- #4986FF: 활자덱에서 글자 찾기 -->
   <section class="z-search">
     <h1 class="app-title" data-i18n-html="appTitle"></h1>
@@ -1091,7 +1095,7 @@ const EXPLAIN_SRC = {
     '+ Piece or forme | Stamp one at a time, or set a forme body to body and press it at once.',
     '+ The hand | A long press inks darker; a hurried release drags and thins. A forme takes ink for as long as it is held. No impression comes out twice.',
     '+ Relief and intaglio | Relief prints the raised letter; intaglio prints the ground. As in early printing, emphasis goes in intaglio.',
-    '+ Guides | <span class="desk-only">Press G to show the guides for aligning type.</span><span class="mobile-only">Tap [Guides] among the paper tools to show the guides for aligning type. Tap again to hide them.</span>',
+    '+ Guides | <span class="desk-only">Press G to show the guides for aligning type.</span><span class="mobile-only">Tap [Grid] among the paper tools to show the guides for aligning type. Tap again to hide them.</span>',
     'If asked whether such trouble is worthless, I can only say I want to believe it is not.',
     '= Work | dezukalee',
     '= Creative | studio 104',
@@ -1143,7 +1147,7 @@ const I18N = {
     relief: '양각', intaglio: '음각',
     flat: '평면', view3d: '3D',
     a4p: 'A4 세로', a4l: 'A4 가로', square: '정사각', custom: '직접 입력',
-    resetView: '보기 처음으로', rotate90: '90° 회전', gridBtn: '기준선',
+    resetView: '보기 처음으로', rotate90: '90° 회전', gridBtn: '기준선', shA4p: 'A4 세로', shA4l: 'A4 가로',
     addImage: '이미지 넣기', imagePaper: '이미지', changeImage: '이미지 바꾸기',
     imgFail: '이미지를 읽지 못했어요.',
     newPrint: '새로찍기', export: '내보내기', about: '작품 설명',
@@ -1188,7 +1192,7 @@ const I18N = {
     relief: 'Relief', intaglio: 'Intaglio',
     flat: 'Flat', view3d: '3D',
     a4p: 'A4 portrait', a4l: 'A4 landscape', square: 'Square', custom: 'Custom',
-    resetView: 'Reset view', rotate90: 'Rotate 90°', gridBtn: 'Guides',
+    resetView: 'Reset view', rotate90: 'Rotate 90°', gridBtn: 'Grid', shA4p: 'A4 tall', shA4l: 'A4 wide',
     addImage: 'Add image', imagePaper: 'Image', changeImage: 'Change image',
     imgFail: 'Could not read the image.',
     newPrint: 'New print', export: 'Export', about: 'About',
@@ -2232,7 +2236,15 @@ function updateImgOption() {
   $('addImgOption').textContent = (state.bg ? t('changeImage') : t('addImage')) + '…';
 }
 // 모바일 종이 도구에 쓰는 줄인 이름
+// 모바일 종이 비율 목록: 폭이 100이라 영어 'A4 portrait'가 잘림 → 짧은 이름 (컴퓨터는 원래 이름)
+function setRatioLabels() {
+  const mob = root.classList.contains('mobile');
+  const o = $('ratioSelect').options;
+  o[0].textContent = mob ? t('shA4p') : t('a4p');
+  o[1].textContent = mob ? t('shA4l') : t('a4l');
+}
 function applyShortLabels() {
+  setRatioLabels();
   const sh = { '#setSeg [data-set="stamp"]': 'shStamp', '#setSeg [data-set="forme"]': 'shForme',
     '#resetView': 'shReset', '#rotate90': 'shRotate' };
   for (const [sel, key] of Object.entries(sh)) $('paperTools').querySelector(sel).dataset.short = t(key);
@@ -3074,6 +3086,7 @@ function layoutAll() { layoutSheet(); renderDeck(); updatePreview(); }
 let resizeTimer;
 function onResize() {
   fitStage();
+  setRatioLabels();
   layoutSheet();
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => { renderDeck(); updatePreview(); }, 120);
