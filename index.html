@@ -17,9 +17,8 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <!-- 제목용 글꼴: 나눔명조 (바탕·명조 계열 = 근대 금속활자 본문체의 계보) — 작품 제목·대기 화면 활자에만 씀 -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@700;800&display=swap">
+<!-- (Google Fonts 대신 jsDelivr: Pretendard와 같은 CDN. Google이 막히거나 느린 곳에서도 페이지가 멈추지 않게) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/nanum-myeongjo@5/800.css">
 <script async src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -655,6 +654,17 @@
   html.mobile .z-ctrl { grid-row: 1 / 4; }
   html.mobile .z-paper { grid-row: 1 / 6; }
   html.mobile .z-paper { gap: calc(12px * var(--m)); }
+  /* 모바일: 종이 도구를 한 줄로 — 줄인 이름(data-short)만 보이고, 사이·안쪽 여백을 줄임 */
+  html.mobile .paper-tools { flex-wrap: nowrap; gap: calc(5px * var(--m)); overflow-x: auto; scrollbar-width: none; }
+  html.mobile .paper-tools::-webkit-scrollbar { display: none; }
+  html.mobile .paper-tools > * { flex-shrink: 0; white-space: nowrap; }
+  html.mobile .paper-tools .seg button, html.mobile .paper-tools .plain, html.mobile .paper-tools select {
+    padding: 0 calc(6px * var(--m)); font-size: calc(12.5px * var(--m));
+  }
+  html.mobile .paper-tools select { flex-shrink: 1; min-width: calc(58px * var(--m)); max-width: calc(84px * var(--m)); }
+  html.mobile button, html.mobile select, html.mobile label { -webkit-tap-highlight-color: transparent; }
+  html.mobile .paper-tools [data-short] { font-size: 0 !important; }
+  html.mobile .paper-tools [data-short]::after { content: attr(data-short); font-size: calc(13px * var(--m)); }
 
   /* 활자 설정 2단: 왼쪽 = 미리보기(1~2줄) + 활자 면(3~5줄) / 오른쪽 = 크기·두께·잉크 빠짐·투명도·색 */
   html.mobile .z-ctrl {
@@ -727,6 +737,13 @@
   .set-piece:hover { outline: 2px solid #4986ff; outline-offset: 1px; }
   .sheet.pressing .set-piece { transform: translate(-50%, -50%) rotate(var(--a, 0rad)) scale(.95); box-shadow: none; }
   .set-piece.gone { opacity: 0; }
+  /* 판 짜기: 옆 활자에 붙을 자리 (끌고 있는 동안만) */
+  .snap-guide {
+    position: absolute; transform: translate(-50%, -50%) rotate(var(--a, 0rad));
+    outline: 2px dashed #4986ff; outline-offset: -1px; background: rgba(73,134,255,.08);
+    pointer-events: none; display: none;
+  }
+  .snap-guide.on { display: block; }
   /* 인쇄 버튼: 누르고 있는 동안 검정이 차오름 (오래 누를수록 잉크가 짙게) */
   #printBtn { position: relative; background: linear-gradient(to right, #000 calc(var(--p, 0) * 100%), #fff 0); }
   #printBtn span { mix-blend-mode: difference; color: #fff; }
@@ -1131,6 +1148,7 @@ const I18N = {
     archiveEmpty: '아직 내보낸 종이가 없어요.', archiveClear: '기록 지우기', close: '닫기',
     confirmClearArchive: '판본 기록을 모두 지울까요? (판 번호는 이어집니다)',
     sorts: '활자 {n}자', skip: '누르면 건너뜁니다',
+    shStamp: '한 자', shForme: '판', shImage: '이미지', shChange: '바꾸기', shReset: '처음', shRotate: '90°',
     explain: EXPLAIN.ko,
   },
   en: {
@@ -1175,6 +1193,7 @@ const I18N = {
     archiveEmpty: 'Nothing exported yet.', archiveClear: 'Clear archive', close: 'Close',
     confirmClearArchive: 'Clear the whole print archive? (Numbering continues.)',
     sorts: '{n} sorts', skip: 'Click to skip',
+    shStamp: 'One', shForme: 'Forme', shImage: 'Image', shChange: 'Change', shReset: 'Reset', shRotate: '90°',
     explain: EXPLAIN.en,
   },
 };
@@ -1191,6 +1210,7 @@ function setLang(next) {
   $('desc').innerHTML = t('explain');
   document.querySelectorAll('.lang-seg button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
   updateImgOption();
+  applyShortLabels();
   if (typeof updatePrintBtn === 'function' && $('printBtn')) updatePrintBtn();
 }
 document.querySelectorAll('#introScreen [data-lang], #app [data-lang]').forEach(btn => {
@@ -2200,6 +2220,13 @@ async function loadPaperImage(file) {
 function updateImgOption() {
   $('imgOption').hidden = $('imgOption').disabled = !state.bg;   // 이미지를 넣은 뒤에만 목록에 '이미지'
   $('addImage').textContent = state.bg ? t('changeImage') : t('addImage');
+  $('addImage').dataset.short = state.bg ? t('shChange') : t('shImage');
+}
+// 모바일 종이 도구에 쓰는 줄인 이름
+function applyShortLabels() {
+  const sh = { '#setSeg [data-set="stamp"]': 'shStamp', '#setSeg [data-set="forme"]': 'shForme',
+    '#resetView': 'shReset', '#rotate90': 'shRotate' };
+  for (const [sel, key] of Object.entries(sh)) $('paperTools').querySelector(sel).dataset.short = t(key);
 }
 $('ratioW').addEventListener('input', applyRatioSelect);
 $('ratioH').addEventListener('input', applyRatioSelect);
@@ -2307,6 +2334,7 @@ function moveGhost(e) {
   }
   const over = overZone(e.clientX, e.clientY);
   const forme = state.setMode === 'forme';
+  showSnapGuide(over && forme && !state.is3d ? paperPoint(e.clientX, e.clientY) : null, drag);
   if (over && !state.is3d && !forme) ensureInk(drag);
   g.classList.toggle('flipped', over && !state.is3d && !forme);   // 판 짜기: 금속 면 그대로 판에 놓음
   g.classList.toggle('blocked', over && state.is3d);
@@ -2334,6 +2362,7 @@ function pressLoop() {
   requestAnimationFrame(pressLoop);
 }
 function releaseListeners() {
+  snapGuide.classList.remove('on');
   window.removeEventListener('pointermove', moveGhost);
   window.removeEventListener('pointerup', onDragEnd);
   window.removeEventListener('pointercancel', cancelDrag);
@@ -2347,7 +2376,7 @@ function onDragEnd(e) {
     if (state.is3d) toast(t('only2d'));
     else {
       const p = paperPoint(e.clientX, e.clientY);
-      if (p && state.setMode === 'forme') { placePiece(g, p); return; }
+      if (p && state.setMode === 'forme') { placePiece(g, snapPiece(p, g.stampSize, -state.rz * Math.PI / 180)); return; }
       if (p) {
         // 손놀림을 잉크에 반영: 머문 시간·놓는 속도에 따라 잉크 양과 끌린 결이 정해짐
         const press = pressOf(g), h = hurryOf(g);
@@ -2439,6 +2468,50 @@ function addStamp(g, x, y, angle = -state.rz * Math.PI / 180, counted = false) {
    활자를 종이 위에 먼저 늘어놓음 (금속 면이 보이는 채로, 아직 잉크 없음) → '인쇄'를 누르고 있다가 떼면 한 번에 찍힘
    누르고 있던 시간(0~1.2초)이 잉크의 양. 놓은 활자를 누르면 판에서 빠져 상자로 돌아감 */
 const PRINT_MS = 1200;
+/* 판 짜기 스냅: 실제 조판처럼 활자 몸체끼리 빈틈없이 맞붙음
+   - 같은 줄: 옆 활자의 오른쪽·왼쪽에 몸체가 닿게, 아랫선(줄의 바닥)을 맞춤 → 크기가 달라도 한 줄에 앉음
+   - 다음 줄·윗줄: 위아래로 몸체가 닿게, 왼쪽 끝을 맞춤
+   - 같은 방향(화면 회전 각도)으로 놓인 활자끼리만. 놓으려는 자리에서 몸체 0.75개 안에 있는 자리 중 가장 가까운 곳,
+     다른 활자와 겹치는 자리는 뺌. 판의 좌표는 활자 방향으로 돌려서 계산 (u = 줄 방향, v = 줄 바꿈 방향) */
+function snapPiece(p, size, angle) {
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const toL = (x, y) => ({ u: x * ca + y * sa, v: -x * sa + y * ca });
+  const toW = (u, v) => ({ x: u * ca - v * sa, y: u * sa + v * ca });
+  const P = toL(p.x, p.y);
+  const boxes = state.pieces.filter(q => Math.abs(q.angle - angle) < 0.01)
+    .map(q => ({ ...toL(q.x, q.y), s: q.stampSize }));
+  const free = c => boxes.every(b => Math.abs(b.u - c.u) >= (b.s + size) / 2 - 0.5 || Math.abs(b.v - c.v) >= (b.s + size) / 2 - 0.5);
+  let best = null, bestD = Infinity;
+  for (const b of boxes) {
+    const h = (b.s + size) / 2, d = (b.s - size) / 2;
+    const cands = [
+      { u: b.u + h, v: b.v + d }, { u: b.u - h, v: b.v + d },   // 같은 줄 오른쪽 · 왼쪽 (아랫선 맞춤)
+      { u: b.u - d, v: b.v + h }, { u: b.u - d, v: b.v - h },   // 아랫줄 · 윗줄 (왼쪽 끝 맞춤)
+    ];
+    for (const c of cands) {
+      const dist = Math.hypot(c.u - P.u, c.v - P.v);
+      if (dist < bestD && dist < 0.75 * Math.max(size, b.s) && free(c)) { best = c; bestD = dist; }
+    }
+  }
+  if (!best) return { ...p, snapped: false };
+  const w = toW(best.u, best.v);
+  if (w.x < 0 || w.x > state.W || w.y < 0 || w.y > state.H) return { ...p, snapped: false };
+  return { x: w.x, y: w.y, snapped: true };
+}
+// 끄는 동안: 붙을 자리를 점선으로 보여 줌
+const snapGuide = document.createElement('div');
+snapGuide.className = 'snap-guide';
+function showSnapGuide(p, g) {
+  if (!snapGuide.isConnected) sheet.appendChild(snapGuide);
+  const s = p && snapPiece(p, g.stampSize, -state.rz * Math.PI / 180);
+  snapGuide.classList.toggle('on', !!(s && s.snapped));
+  if (!s || !s.snapped) return;
+  Object.assign(snapGuide.style, {
+    left: s.x / state.W * 100 + '%', top: s.y / state.H * 100 + '%',
+    width: g.stampSize / state.W * 100 + '%', height: g.stampSize / state.H * 100 + '%',
+  });
+  snapGuide.style.setProperty('--a', -state.rz * Math.PI / 180 + 'rad');
+}
 function placePiece(g, p) {
   const angle = -state.rz * Math.PI / 180;
   const piece = { ...g, x: p.x, y: p.y, angle, ghost: null, shadow: null, ink: null };
@@ -2480,7 +2553,8 @@ function clearPieces() {
 function updatePrintBtn() {
   const b = $('printBtn');
   b.hidden = !state.pieces.length;
-  b.querySelector('span').textContent = `${t('print')} · ${state.pieces.length}`;
+  b.querySelector('span').textContent = root.classList.contains('mobile')
+    ? `${t('print')} ${state.pieces.length}` : `${t('print')} · ${state.pieces.length}`;
 }
 let printHold = null;
 $('printBtn').addEventListener('pointerdown', e => {
