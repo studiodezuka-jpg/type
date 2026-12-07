@@ -353,20 +353,7 @@
       calc(10px * var(--m)) calc(15px * var(--m)) calc(18px * var(--m)) rgba(0,0,0,.2);
   }
   /* 꺼내 간 자리: 색은 배경 그대로, 안쪽 그림자만으로 바닥이 움푹 파인 느낌 (빛은 왼쪽 위) */
-  /* 남은 개수 (오른쪽 아래). 이 판에서 다 쓰면 빈 자리 + 0 */
-  .block .cnt {
-    position: absolute; right: 0; bottom: 0; z-index: 1; pointer-events: none;
-    min-width: calc(13px * var(--m)); padding: 0 calc(2px * var(--m));
-    background: #000; color: #fff; text-align: center;
-    font-size: max(9px, calc(10px * var(--m))); line-height: max(11px, calc(13px * var(--m)));
-    font-weight: 600; font-variant-numeric: tabular-nums;
-  }
-  .deck.intaglio .block .cnt { background: #fff; color: #000; }
-  html.mobile .block .cnt { font-size: 7.5px; line-height: 9px; min-width: 9px; padding: 0 1px; }
-  .block.empty { cursor: not-allowed; }
-  .block.empty canvas { visibility: hidden; }
-  .block.empty .cnt, .deck.intaglio .block.empty .cnt { background: transparent; color: #9a9a9a; }
-  .block.taken, .deck.intaglio .block.taken, .block.empty, .deck.intaglio .block.empty {
+  .block.taken, .deck.intaglio .block.taken {
     background: transparent; border-color: transparent;
     box-shadow:
       inset calc(4px * var(--m)) calc(5px * var(--m)) calc(8px * var(--m)) rgba(0,0,0,.24),
@@ -1034,7 +1021,7 @@ const state = {
   recent: [],                          // 찍을 때 썼던 색 (최근 것이 앞)
   stamps: [],
   isKo: false, unit: 'jamo',           // 덱 단위 (한글 폰트만): jamo = 자모 / syl = 음절
-  used: new Map(),                     // 이 판(종이 한 장)에서 쓴 활자 수 ('폰트|글자' → 개수)
+
   setMode: 'stamp',                    // 찍는 방식: stamp = 한 자씩 / forme = 판 짜기
   pieces: [],                          // 판 짜기: 종이 위에 놓였지만 아직 찍지 않은 활자
   bg: null,            // 종이로 쓰는 이미지 (종이 비율 '이미지'일 때 종이 전체에 깔림, 잉크는 그 위에 찍힘)
@@ -1053,14 +1040,15 @@ const state = {
 const EXPLAIN_SRC = {
   ko: [
     '! A/D-01-type',
-    'type은 디지털 폰트를 한 벌의 금속활자로 바꾸어, 화면 속 종이 위에 한 자씩 찍어 보게 하는 웹 작업이다.',
-    '활자는 글자를 낱낱의 몸으로 떼어 낸 것이다. 같은 높이와 규격으로 주조된 활자는 어디서 찍어도 같은 모양을 남겼고, 손으로 베껴 쓰던 글은 이로써 대량으로 만들어질 수 있었다. 서로 다른 손에서 나온 글씨는 누구나 읽을 수 있는 하나의 규격이 되었고, 사람들은 그 규격을 통해 멀리 있는 서로와 소통하기 시작했다.',
-    '작업은 이 과정을 디지털 폰트에서 거꾸로 밟아 간다. 불러온 폰트는 한 벌의 활자가 되어 활자덱에 놓이고, 각 활자의 면에는 실제 금속활자처럼 좌우가 뒤집힌 글자가 새겨진다. 사용자는 활자를 하나씩 꺼내 들어 뒤집고, 종이에 눌러 찍는다. 찍힌 자국은 되돌릴 수 없다.',
-    '한글 금속활자는 본래 음절 한 자를 한 몸으로 주조했다. 활자덱은 그 방식대로 자주 쓰이는 음절을 한 벌로 놓을 수도 있고, 디지털 폰트가 글자를 짜는 방식대로 자모로 나누어 놓을 수도 있다. 자모의 덱은 금속활자의 역사가 아니라 디지털 폰트의 논리를 활자의 몸으로 옮긴 번역이다.',
-    '활자 상자의 칸마다 활자의 수는 정해져 있다. 종이 한 장은 한 판이어서, 같은 글자는 그 수만큼만 찍을 수 있고 새 종이를 펴야 상자로 돌아온다. 판 짜기에서는 활자를 종이 위에 먼저 늘어놓은 뒤 한 번에 눌러 찍는다.',
-    '자국은 손의 움직임을 따른다. 종이 위에서 오래 머물러 누를수록 잉크가 짙게 묻고, 서둘러 놓으면 움직인 방향으로 끌리며 빠진다. 판을 찍을 때는 누르고 있는 시간이 잉크의 양이 된다.',
-    '활자의 면은 양각과 음각 가운데 고를 수 있다. 양각은 돋운 글자에 잉크를 묻혀 글자를 남기고, 음각은 바탕을 찍어 글자를 비워 낸다. 옛 인쇄에서 음각이 내용을 강조하는 데 쓰였듯, 여기서도 강조하려는 글자는 음각으로 바꾸어 찍는다.',
-    '대기 화면은 같은 과정을 줄여 보여 준다. 좌우가 뒤집힌 활자가 먼저 놓이고, 하나씩 찍히며 읽을 수 있는 낱말 ‘활자’로 바뀐다. 내보낸 종이에는 판 번호와 글꼴, 날짜, 쓴 활자의 수가 판권처럼 남는다.',
+    'type은 디지털 폰트 한 벌을 금속활자 한 벌로 바꾸는 웹 작업이다. 불러온 폰트의 글자마다 몸이 생기고, 그 몸은 화면 속 종이 위에 한 자씩 찍힌다.',
+    '활자는 글자를 낱낱의 몸으로 떼어 낸 것이다. 같은 높이와 규격으로 주조된 몸은 어디서 찍어도 같은 모양을 남겼고, 손으로 베껴 쓰던 글은 이로써 대량으로 만들어질 수 있었다. 서로 다른 손의 글씨는 누구나 읽을 수 있는 하나의 규격이 되었다.',
+    '디지털 폰트는 그 몸을 지웠다. 글자는 무게도 부피도 없이 불려 나오고, 몇 번을 써도 닳지 않는다. type은 글자에 몸을 되돌려 준다. 활자의 면에는 좌우가 뒤집힌 글자가 새겨지고, 사용자는 활자를 꺼내 들어 뒤집고 종이에 눌러 찍는다. 찍힌 자국은 되돌릴 수 없다.',
+    '한글 금속활자는 본래 음절 한 자를 한 몸으로 주조했다. 활자덱은 그 방식대로 음절로 놓을 수도, 디지털 폰트가 글자를 짜는 방식대로 자모로 나누어 놓을 수도 있다. 자모의 덱은 역사의 재현이 아니라 번역이다.',
+    '찍는 방식은 둘이다. 한 자씩 찍거나, 판을 짠다. 판 짜기에서 활자는 종이 위에 먼저 놓이고, 옆 활자와 몸이 맞닿으며 줄을 이룬다. 판이 다 짜이면 한 번에 누른다.',
+    '자국은 손을 따른다. 오래 누를수록 잉크가 짙게 묻고, 서둘러 놓으면 움직인 쪽으로 끌리며 빠진다. 판을 누를 때는 누르고 있던 시간이 잉크의 양이 된다. 같은 활자도 같은 자국을 두 번 남기지 않는다.',
+    '면은 양각과 음각 가운데 고른다. 양각은 돋운 글자를 찍어 글자를 남기고, 음각은 바탕을 찍어 글자를 비운다. 옛 인쇄에서 음각이 강조에 쓰였듯, 여기서도 강조할 글자는 음각으로 찍는다.',
+    '내보낸 종이에는 판 번호, 글꼴, 날짜, 찍은 활자의 수가 판권으로 남는다. 번호는 이 브라우저에서 내보낸 순서를 따른다.',
+    '대기 화면은 같은 과정을 줄여 보여 준다. 좌우가 뒤집힌 활자가 먼저 놓이고, 하나씩 찍혀 읽을 수 있는 낱말 ‘활자’가 된다.',
     '번거로움이 무가치하냐고 묻는다면 나는 아니라고 믿고 싶을 뿐이다.',
     '= 작업 | dezukalee',
     '= 크리에이티브 | studio 104',
@@ -1070,14 +1058,15 @@ const EXPLAIN_SRC = {
   ],
   en: [
     '! A/D-01-type',
-    'type is a web-based work that turns a digital font into a set of metal type, to be stamped letter by letter onto a sheet of paper on screen.',
-    'Movable type separates writing into individual bodies. Cast to a common height and standard, each piece leaves the same shape wherever it is printed, and text once copied by hand could now be produced in quantity. Handwriting from many hands became a single standard anyone could read, and through it people began to communicate across distance.',
-    'The work retraces this process from the digital font. A loaded font becomes a set of type laid out in a type case; the face of each piece carries its letter in reverse, as on real metal type. The user picks up a piece, turns it over and presses it onto the paper. An impression cannot be undone.',
-    'Korean metal type was originally cast one syllable to a body. The case can hold a set of frequent syllables in that manner, or be divided into jamo, the way a digital font assembles its letters. The jamo case is not the history of metal type but a translation of the digital font’s logic into bodies of type.',
-    'Each compartment of the case holds a fixed number of sorts. One sheet is one forme: a letter can be printed only as many times as there are sorts, and returns to the case only when a new sheet is laid. In forme mode, the type is first set out on the paper and then printed at once.',
-    'The impression follows the hand. The longer a piece rests and presses on the paper, the darker the ink; set down in a hurry, it drags and thins in the direction of the movement. When printing a forme, the time the press is held becomes the amount of ink.',
-    'Each face can be set in relief or intaglio. Relief inks the raised letter and leaves the letter; intaglio inks the ground and leaves the letter empty. As intaglio was used for emphasis in early printing, letters to be stressed are stamped in intaglio here.',
-    'The waiting screen performs the same process in brief: reversed type is set first, then stamped one by one until it reads as a word, “type.” Each exported sheet carries a colophon: its print number, typeface, date and the number of sorts used.',
+    'type is a web-based work that turns one digital font into one set of metal type. Each letter of the loaded font is given a body, and the body is stamped, one at a time, onto a sheet of paper on screen.',
+    'Movable type separates writing into individual bodies. Cast to a common height and standard, each body leaves the same shape wherever it is printed, and text once copied by hand could now be produced in quantity. Handwriting from many hands became a single standard anyone could read.',
+    'The digital font erased that body. Letters are summoned without weight or volume, and never wear out however often they are used. type gives the letters their bodies back. The face of each piece carries its letter in reverse; the user picks it up, turns it over and presses it onto the paper. An impression cannot be undone.',
+    'Korean metal type was originally cast one syllable to a body. The case can be laid out in syllables, in that manner, or divided into jamo, the way a digital font assembles its letters. The jamo case is not a reconstruction of history but a translation.',
+    'There are two ways to print: one piece at a time, or by setting a forme. In a forme, the type is first laid on the paper, where each body meets the next to form a line. When the forme is set, it is pressed at once.',
+    'The impression follows the hand. The longer the press, the darker the ink; set down in a hurry, it drags and thins in the direction of the movement. When a forme is pressed, the time it is held becomes the amount of ink. The same piece never leaves the same impression twice.',
+    'The face is set in relief or intaglio. Relief prints the raised letter and leaves the letter; intaglio prints the ground and leaves the letter empty. As intaglio was used for emphasis in early printing, letters to be stressed are stamped in intaglio here.',
+    'Each exported sheet carries a colophon: its print number, typeface, date and the number of pieces stamped. Numbers follow the order of export in this browser.',
+    'The waiting screen performs the same process in brief: reversed type is set first, then stamped one by one until it reads as a word, “type.”',
     'If asked whether such trouble is worthless, I can only say I want to believe it is not.',
     '= Work | dezukalee',
     '= Creative | studio 104',
@@ -1141,7 +1130,7 @@ const I18N = {
     unitJamo: '자모', unitSyl: '음절',
     setStamp: '한 자씩', setForme: '판 짜기', print: '인쇄',
     formeHint: '판에 놓았어요 · 인쇄를 길게 누를수록 짙게 · 놓은 활자를 누르면 빠져요',
-    outOfType: '이 판에서 다 쓴 활자예요 · 새로찍기를 하면 상자로 돌아와요',
+
     cast: '덱에 없던 음절을 새로 주조했어요',
     colophon: '판권 표시', archive: '지난 판본 보기', archiveTitle: '판본 기록',
     archiveNote: '이 브라우저에서 내보낸 종이 · 번호는 내보낸 순서',
@@ -1186,7 +1175,7 @@ const I18N = {
     unitJamo: 'Jamo', unitSyl: 'Syllable',
     setStamp: 'One by one', setForme: 'Forme', print: 'Print',
     formeHint: 'Set on the forme · hold Print longer for darker ink · click a piece to remove it',
-    outOfType: 'No sorts left for this forme · New print returns them to the case',
+
     cast: 'Cast a new syllable for the case',
     colophon: 'Colophon', archive: 'Past prints', archiveTitle: 'Print archive',
     archiveNote: 'Sheets exported in this browser · numbered in order',
@@ -1543,25 +1532,8 @@ const SYLLABLES = [...new Set([...(
   '나랑커피학생님씨좋아싫잘못많적크작높낮빨파노초검흰색글씨책종활판인쇄찍손몸값어디누구왜어떻게언제무엇얼마그래서' +
   '그러나하지만그리고또는및등만큼처럼보다까지부터마다조차밖에뿐이며에서으로라고하면할수록'
 )])].filter(ch => /[가-힣]/.test(ch));
-const SYL_RANK = new Map(SYLLABLES.map((ch, i) => [ch, i]));
-
-/* 활자 수: 활자 상자의 칸마다 정해진 개수 (쓰임새에 따라 대략 나눔)
-   한 장의 종이 = 한 판 → 같은 글자는 이 개수만큼만 찍을 수 있고, 새로찍기(새 종이)를 해야 돌아옴 */
-const STOCK_KO = {
-  'ㅇ': 14, 'ㅏ': 14, 'ㅣ': 14, 'ㄴ': 12, 'ㄱ': 12, 'ㄹ': 12, 'ㅡ': 10, 'ㅓ': 10, 'ㅗ': 9, 'ㅅ': 9, 'ㄷ': 9,
-  'ㅜ': 8, 'ㅈ': 8, 'ㅁ': 8, 'ㅎ': 8, 'ㅂ': 6, 'ㅐ': 6, 'ㅕ': 6, 'ㅔ': 5, 'ㅊ': 4, 'ㅌ': 3, 'ㅋ': 3, 'ㅍ': 3,
-  'ㅛ': 3, 'ㅠ': 3, 'ㅑ': 3, 'ㅆ': 3, 'ㄲ': 2, 'ㄸ': 2, 'ㅃ': 2, 'ㅉ': 2, 'ㅒ': 2, 'ㅖ': 2,
-};
-function stockOf(ch) {
-  if (SYL_RANK.has(ch)) { const r = SYL_RANK.get(ch); return r < 40 ? 6 : r < 120 ? 4 : 3; }
-  if (/[가-힣]/.test(ch)) return 2;                      // 찾기에서 새로 주조한 음절
-  if (STOCK_KO[ch]) return STOCK_KO[ch];
-  if (/[a-z]/.test(ch)) return 'etaoinsrhl'.includes(ch) ? 10 : 'dcumfpgwyb'.includes(ch) ? 6 : 3;
-  if (/[A-Z]/.test(ch)) return 3;
-  if (/[0-9]/.test(ch)) return 4;
-  return '.,'.includes(ch) ? 8 : 3;
-}
-const makeSort = (font, ch) => ({ ch, glyph: font.charToGlyph(ch), stock: stockOf(ch) });
+/* (활자 수 제한 '한 장 = 한 판'은 2026-12-07에 뺌: 고증은 맞지만 쓰기 너무 어려움) */
+const makeSort = (font, ch) => ({ ch, glyph: font.charToGlyph(ch) });
 
 function buildDeck(font, unit = 'jamo') {
   const isKo = isKoFont(font);
@@ -1570,22 +1542,7 @@ function buildDeck(font, unit = 'jamo') {
     .filter(ch => hasChar(font, ch))
     .map(ch => makeSort(font, ch));
 }
-// 이 판에서 남은 활자 수
-const usedKey = ch => `${state.fontName}|${ch}`;
-const remaining = item => item.stock - (state.used.get(usedKey(item.ch)) || 0);
-function useSort(item, d = 1) {
-  const k = usedKey(item.ch);
-  state.used.set(k, Math.max(0, (state.used.get(k) || 0) + d));
-  updateCounts();
-}
-// 덱 칸의 숫자·빈 자리만 고침 (다시 그리지 않음)
-function updateCounts() {
-  document.querySelectorAll('#deckGrid .block').forEach(el => {
-    const n = remaining(el._item);
-    el.querySelector('.cnt').textContent = Math.max(0, n);
-    el.classList.toggle('empty', n <= 0);
-  });
-}
+
 document.querySelectorAll('#unitSeg button').forEach(b => b.addEventListener('click', () => {
   if (state.unit === b.dataset.unit) return;
   state.unit = b.dataset.unit;
@@ -1627,7 +1584,7 @@ function applySearch() {
   if (!q.trim()) {
     state.list = state.deck;
   } else if (state.unit === 'syl' && state.isKo) {
-    // 음절 덱: 친 글자 그대로 찾고, 덱에 없는 음절은 그 자리에서 새로 주조해 더함 (활자 수 2)
+    // 음절 덱: 친 글자 그대로 찾고, 덱에 없는 음절은 그 자리에서 새로 주조해 더함
     const byChar = new Map(state.deck.map(item => [item.ch, item]));
     let cast = false;
     state.list = [...new Set([...q].filter(ch => !/\s/.test(ch)))].map(ch => {
@@ -1864,19 +1821,15 @@ function renderDeck() {
     ctx.drawImage(glyphMask(item.glyph, c.width, { mirror: true, weight: state.weight }), 0, 0);
     ctx.globalCompositeOperation = 'source-in';
     ctx.fillStyle = glyphColor; ctx.fillRect(0, 0, c.width, c.height);
-    const cnt = document.createElement('span');
-    cnt.className = 'cnt';
     el._item = item;
-    el.append(c, cnt);
+    el.append(c);
     el.addEventListener('pointerdown', e => {
       if (e.button !== 0 || drag || el.classList.contains('taken')) return;
-      if (el.classList.contains('empty')) { toast(t('outOfType')); return; }
       selectItem(item, el);
       startDrag(e, item, el);
     });
     grid.appendChild(el);
   }
-  updateCounts();
 }
 
 /* 고른 활자 미리보기 (찍혔을 때 모습) — 여기서 끌어도 찍을 수 있음 */
@@ -1913,7 +1866,7 @@ function updatePreview() {
 let previewCache = { key: null, ink: null };
 $('preview').addEventListener('pointerdown', e => {
   if (e.button !== 0 || !state.font || !state.selected || drag) return;
-  if (remaining(state.selected) <= 0) { toast(t('outOfType')); return; }
+
   startDrag(e, state.selected, $('preview'));
 });
 
@@ -2449,7 +2402,7 @@ function paperPoint(x, y) {
 }
 
 // g: 손에 든 활자 (startDrag의 drag 객체)
-function addStamp(g, x, y, angle = -state.rz * Math.PI / 180, counted = false) {
+function addStamp(g, x, y, angle = -state.rz * Math.PI / 180) {
   const stamp = {
     glyph: g.item.glyph, ch: g.item.ch, x, y,
     size: g.stampSize, color: g.color, weight: g.weight, mode: g.mode, dry: g.dry, opacity: g.opacity,
@@ -2461,7 +2414,6 @@ function addStamp(g, x, y, angle = -state.rz * Math.PI / 180, counted = false) {
   state.stamps.push(stamp);
   drawStamp(stamp);
   rememberColor(g.color);
-  if (!counted) useSort(g.item);               // 이 판에서 활자 하나를 씀 (판 짜기는 놓을 때 이미 셈)
 }
 
 /* ─── 판 짜기 ───────────────────────────────────────────────
@@ -2529,7 +2481,6 @@ function placePiece(g, p) {
   piece.el = el;
   sheet.appendChild(el);
   state.pieces.push(piece);
-  useSort(g.item);
   if (state.pieces.length === 1) toast(t('formeHint'));
   // 손에 든 활자는 그 자리에 내려앉으며 사라짐
   g.ghost.style.transition = g.shadow.style.transition = 'opacity .18s';
@@ -2542,7 +2493,6 @@ function removePiece(piece) {
   state.pieces = state.pieces.filter(x => x !== piece);
   piece.el.classList.add('gone');
   setTimeout(() => piece.el.remove(), 200);
-  useSort(piece.item, -1);
   updatePrintBtn();
 }
 function clearPieces() {
@@ -2579,7 +2529,7 @@ function endPrint() {
     for (const pc of state.pieces) {
       pc.dry = gestureDry(pc.dry, press);
       pc.smear = 0; pc.dir = undefined;
-      addStamp(pc, pc.x, pc.y, pc.angle, true);
+      addStamp(pc, pc.x, pc.y, pc.angle);
       pc.el.remove();
     }
     state.pieces = [];
@@ -2635,8 +2585,6 @@ $('newBtn').addEventListener('click', () => {
   if ((!state.stamps.length && !state.pieces.length) || !confirm(t('confirmNew'))) return;
   state.stamps = [];             // 이미지 종이는 그대로 두고 찍은 활자만 지움
   clearPieces();
-  state.used.clear();            // 판을 풀면 모든 활자가 상자로 돌아옴
-  updateCounts();
   redrawPaper();
 });
 
