@@ -850,7 +850,7 @@
   <!-- #4986FF: 활자덱에서 글자 찾기 -->
   <section class="z-search">
     <h1 class="app-title" data-i18n-html="appTitle"></h1>
-    <input id="searchInput" type="text" placeholder="글자 찾기" data-i18n-placeholder="search" disabled>
+    <input id="searchInput" type="text" placeholder="활자 찾기" data-i18n-placeholder="search" disabled>
   </section>
 
   <!-- #000000: 폰트 넣기 + 활자덱 (휠로 위아래 이동) -->
@@ -1044,21 +1044,20 @@ const state = {
    0. 언어 (한국어 / English)
    ===================================================================== */
 /* 작품 설명 (2026-12-07 축약): 이 작업(type)만 다룸. 3인칭·담담한 기록문, 끝 문장만 1인칭
-   구조: 첫 물음(트랜스휴먼 시대에 문자는 어디로 가는가) → 도입 두 문단(무엇 / 활자의 몸과 디지털 폰트) → 번호 항목 01~07(작동 방식) → 맺는 문장 → 크레딧
+   구조 (2026-12-07 슬기와민 캡션의 사고 흐름 참고: 계기 → '나에게는' 다르게 읽힌 관점 → 작업의 정의 → 하는 일): 물음(인간 너머의 인간, 문자는 어디로) → 관점(문자는 이미 몸을 잃었다, 몸 없는 것은 흔적도 없다) → 목적(문자가 있었음을 증명할 자국) → type의 정의·찍기·판권(기록) → 번호 항목 01~05(작동 방식) → 맺는 문장 → 크레딧
    항목: '! 제목' = 메인 제목, '# 제목' = 굵은 소제목(지금은 안 씀), '+ 이름 | 내용' = 번호 항목(01, 02… 자동),
          '= 이름 | 내용' = 크레딧 한 줄, 그 밖 = 문단 */
 const EXPLAIN_SRC = {
   ko: [
     '! A/D-01-type',
-    '언젠가 인간 너머의 인간이 생각만으로 서로에게 닿는다면, 문자라는 개념은 사라질지도 모른다. 그때 문자는 어디로 가는가. 이 작업은 그 물음에서 시작되었다.',
-    'type은 디지털 폰트 한 벌을 금속활자 한 벌로 바꾸는 웹 작업이다. 글자마다 몸이 생기고, 그 몸은 화면 속 종이에 한 자씩 찍힌다.',
-    '활자는 글자를 같은 규격의 낱낱의 몸으로 떼어 낸 것이다. 어디서나 같은 모양을 찍어 내 베껴 쓰던 글을 대량으로 만들었고, 서로 다른 손의 글씨를 누구나 읽는 규격으로 묶었다. 디지털 폰트는 그 몸을 지웠다. 글자는 무게도 부피도 없이 불려 나와 닳지 않는다. type은 글자에 몸을 되돌려 준다.',
-    '+ 찍기 | 활자 면의 글자는 좌우가 뒤집혀 있다. 꺼내 들어 뒤집고 종이에 누른다. 자국은 되돌릴 수 없다.',
-    '+ 음절과 자모 | 한글 금속활자는 본래 음절 하나를 한 몸으로 주조했다. 덱은 그대로 음절로, 또는 디지털 폰트처럼 자모로 놓는다. 자모 덱은 역사의 재현이 아니라 번역이다.',
-    '+ 한 자씩, 판 짜기 | 한 자씩 찍거나, 활자를 먼저 놓아 몸이 맞닿은 줄로 판을 짠 뒤 한 번에 누른다.',
-    '+ 손의 흔적 | 오래 누르면 짙고, 서둘러 놓으면 움직인 쪽으로 끌리며 빠진다. 판은 누른 시간만큼 잉크가 묻는다. 같은 자국은 두 번 나오지 않는다.',
-    '+ 양각과 음각 | 양각은 돋운 글자를, 음각은 바탕을 찍어 글자를 비운다. 옛 인쇄처럼 강조는 음각으로 한다.',
-    '+ 판권 | 내보낸 종이에 판 번호·글꼴·날짜·찍은 활자 수가 남는다. 번호는 이 브라우저에서 내보낸 순서다.',
+    '언젠가 인간 너머의 인간은 생각만으로 서로에게 닿을지도 모른다. 그때 문자라는 개념은 사라질 것이다. 그렇다면 문자는 어디로 가는가. 이 작업은 그 물음에서 시작되었다.',
+    '타이포그래피를 다루는 나에게 이 물음은 조금 다르게 읽혔다. 문자는 사라지기 전에 이미 한 번 몸을 잃었다. 금속활자는 글자에 같은 규격의 몸을 주어 글을 대량으로 찍고 누구나 읽게 했지만, 디지털 폰트는 그 몸을 지웠다. 무게도 부피도 없는 글자는 닳지 않고, 흔적도 남기지 않는다.',
+    '그래서 문자가 사라진 세상에서도 문자가 있었음을 증명할 것이 필요했다. 글자 자체가 아니라, 글자가 눌려 남긴 자국이다.',
+    'type은 디지털 폰트 한 벌을 금속활자 한 벌로 바꾸는 웹 작업이다. 좌우가 뒤집힌 활자를 꺼내 들어 뒤집고, 화면 속 종이에 한 자씩 찍는다. 자국은 되돌릴 수 없다. 내보낸 종이에는 판 번호(이 브라우저에서 내보낸 순서)·글꼴·날짜·활자 수가 판권으로 남는다. 그 한 장은 글자들이 몸을 갖고 여기 있었다는 기록이다.',
+    '+ 음절과 자모 | 한글 금속활자는 음절 하나가 한 몸이었다. 덱은 음절로, 또는 디지털 폰트처럼 자모로 놓는다. 자모 덱은 역사의 재현이 아니라 번역이다.',
+    '+ 한 자씩, 판 짜기 | 한 자씩 찍거나, 몸이 맞닿게 판을 짜 한 번에 누른다.',
+    '+ 손의 흔적 | 오래 누르면 짙고, 서둘러 놓으면 끌리며 빠진다. 판은 누른 시간만큼 잉크가 묻는다. 같은 자국은 두 번 없다.',
+    '+ 양각과 음각 | 양각은 돋운 글자를, 음각은 바탕을 찍는다. 옛 인쇄처럼 강조는 음각으로.',
     '+ 대기 화면 | 같은 과정의 축약이다. 뒤집힌 활자가 하나씩 찍히며&nbsp;‘활자’로&nbsp;읽힌다.',
     '번거로움이 무가치하냐고 묻는다면 나는 아니라고 믿고 싶을 뿐이다.',
     '= 작업 | dezukalee',
@@ -1069,15 +1068,14 @@ const EXPLAIN_SRC = {
   ],
   en: [
     '! A/D-01-type',
-    'Someday, those beyond the human may reach one another by thought alone, and the very idea of writing may fade. Where, then, do letters go? This work began with that question.',
-    'type is a web-based work that turns one digital font into one set of metal type. Each letter is given a body, stamped one at a time onto paper on screen.',
-    'Movable type cuts writing into individual bodies of one standard. Printing the same shape anywhere, it turned hand-copied text into mass production and many hands into one script anyone could read. The digital font erased that body: letters arrive without weight or volume and never wear out. type gives them their bodies back.',
-    '+ Stamping | Each face bears its letter in reverse. Pick it up, turn it over, press. An impression cannot be undone.',
-    '+ Syllables and jamo | Korean metal type was cast one syllable to a body. The case holds syllables that way, or jamo as a digital font builds letters. The jamo case is a translation, not a reconstruction of history.',
-    '+ Piece or forme | Stamp one at a time, or set a forme: pieces laid body to body in lines, pressed at once.',
-    '+ The hand | A long press inks darker; a hurried release drags and thins along the movement. A forme takes ink for as long as it is held. No impression comes out twice.',
-    '+ Relief and intaglio | Relief prints the raised letter; intaglio prints the ground, leaving the letter empty. As in early printing, emphasis goes in intaglio.',
-    '+ Colophon | Exported sheets record print number, typeface, date and pieces stamped, numbered in export order in this browser.',
+    'Someday, those beyond the human may reach one another by thought alone, and the very idea of writing may disappear. Where, then, do letters go? This work began with that question.',
+    'Working with typography, I read the question a little differently. Letters had already lost their bodies once. Metal type gave each letter a body of one standard, so text could be printed in quantity and read by anyone; the digital font erased that body. Letters without weight or volume never wear out, and leave no trace.',
+    'Something was needed, then, to prove that writing existed even in a world without it. Not the letters themselves, but the marks they leave when pressed.',
+    'type is a web-based work that turns one digital font into one set of metal type. Pick up a reversed piece, turn it over and stamp it, one at a time, onto paper on screen. An impression cannot be undone. Each exported sheet carries a colophon—print number (in export order in this browser), typeface, date, pieces stamped. That sheet is a record that these letters were here, with bodies.',
+    '+ Syllables and jamo | Korean metal type was cast one syllable to a body. The case holds syllables, or jamo as a digital font builds letters. The jamo case is a translation, not a reconstruction of history.',
+    '+ Piece or forme | Stamp one at a time, or set a forme body to body and press it at once.',
+    '+ The hand | A long press inks darker; a hurried release drags and thins. A forme takes ink for as long as it is held. No impression comes out twice.',
+    '+ Relief and intaglio | Relief prints the raised letter; intaglio prints the ground. As in early printing, emphasis goes in intaglio.',
     '+ Waiting screen | The same process in brief: reversed type, stamped one by one, becomes the word “type.”',
     'If asked whether such trouble is worthless, I can only say I want to believe it is not.',
     '= Work | dezukalee',
@@ -1121,7 +1119,7 @@ const I18N = {
     title: 'type',
     loading: '조판 중', loaded: '조판 완료',
     appTitle: '<b>type</b><br>아날로그 디지털리즘 · 프로젝트 01',
-    search: '글자 찾기',
+    search: '활자 찾기',
     addFont: '폰트 넣기',
     dropHint: 'OTF · TTF 파일을<br>여기에 끌어다 놓거나<br>눌러서 고르세요',
     change: '바꾸기', noMatch: '덱에 없는 글자예요.',
@@ -1166,7 +1164,7 @@ const I18N = {
     title: 'type',
     loading: 'Typesetting', loaded: 'Typeset',
     appTitle: '<b>type</b><br>analogue digitalism · project no. 01',
-    search: 'Find letters',
+    search: 'Find type',
     addFont: 'Add font',
     dropHint: 'Drop an OTF · TTF file<br>here, or click<br>to choose one',
     change: 'Change', noMatch: 'Not in the deck.',
