@@ -259,13 +259,14 @@
     display: grid;
     padding: calc(50px * var(--m));
     /* 단: 활자덱 2단(252) | 20 | 활자 설정 1단(116) | 20 | 종이 7단(932)
-       줄: 1줄(116 = 1단 정사각) | 20 | 활자덱 | 20 | 216 | 20 | 아래쪽(144)
+       줄: 1줄(116 = 1단 정사각) | 20 | 활자덱 | 20 | 150 | 20 | 아래쪽(144)
        → 글자 찾기 밑줄과 미리보기 아랫변이 같은 선(166), 모든 사이는 20
-       → 활자덱 = 186~450 (그리드 가운데 가로선에서 끝남), 작품 설명 = 470~850 (216 + 20 + 144 = 380)
+       → 작품 설명 = 536~850 (150 + 20 + 144 = 314), 활자덱 = 186~516 (작품 설명 위 20)
+       → 활자 설정의 맨 아래 '활자 면'은 높이를 150으로 잡고 칸 아래쪽(686)에 붙임 → 윗선이 작품 설명 제목 윗선(536)과 같음
          활자 설정 칸은 그대로 686에서 끝나고 그 아래 새로찍기·내보내기(706)·한|EN(850) */
     grid-template-columns: calc(252px * var(--m)) calc(20px * var(--m)) calc(116px * var(--m)) calc(20px * var(--m)) minmax(0, 1fr);
     grid-template-rows: calc(116px * var(--m)) calc(20px * var(--m)) minmax(0, 1fr) calc(20px * var(--m))
-                        calc(216px * var(--m)) calc(20px * var(--m)) calc(144px * var(--m));
+                        calc(150px * var(--m)) calc(20px * var(--m)) calc(144px * var(--m));
   }
   .z-search { grid-column: 1; grid-row: 1; }
   .z-deck   { grid-column: 1; grid-row: 3; }
@@ -355,6 +356,11 @@
   }
   body.holding, body.holding * { cursor: grabbing !important; }
   .deck-none { padding-top: calc(20px * var(--m)); font-size: calc(15px * var(--m)); color: #888; }
+  /* 컴퓨터: '활자 면'(활자 설정 맨 아래)을 칸 아래쪽에 붙이고 높이를 그리드 줄(150)과 같게
+     → 윗선 = 작품 설명 칸 윗선. 위쪽 슬라이더 높이가 브라우저마다 달라도 이 선은 그리드에 고정됨 */
+  html:not(.mobile) .z-ctrl > .ctrl:last-child {
+    margin-top: auto; flex-shrink: 0; height: calc(150px * var(--m)); justify-content: flex-start;
+  }
 
   /* 활자 설정 (#B6A4A4 존) */
   .z-ctrl { display: flex; flex-direction: column; gap: calc(20px * var(--m)); min-height: 0; }
@@ -373,7 +379,8 @@
     font-weight: 600; font-size: calc(16px * var(--m)); letter-spacing: -0.02em;
   }
   .ctrl-head output { font-weight: 400; font-size: calc(14px * var(--m)); color: #555; }
-  .ctrl input[type="range"] { width: 100%; accent-color: #000; cursor: pointer; }
+  .ctrl input[type="range"] { width: 100%; height: calc(16px * var(--m)); margin: 0;   /* 높이 고정: 사파리 기본 슬라이더가 더 커서 아래 칸이 밀리던 것 막음 */
+    accent-color: #000; cursor: pointer; }
   .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(6px * var(--m)); }
   .swatches button, .swatches input {
     width: 100%; min-width: 0; height: calc(24.5px * var(--m));
@@ -907,6 +914,7 @@ const EXPLAIN_SRC = {
     'type은 디지털 폰트를 한 벌의 금속활자로 바꾸어, 화면 속 종이 위에 한 자씩 찍어 보게 하는 웹 작업이다.',
     '활자는 글자를 낱낱의 몸으로 떼어 낸 것이다. 같은 높이와 규격으로 주조된 활자는 어디서 찍어도 같은 모양을 남겼고, 손으로 베껴 쓰던 글은 이로써 대량으로 만들어질 수 있었다. 서로 다른 손에서 나온 글씨는 누구나 읽을 수 있는 하나의 규격이 되었고, 사람들은 그 규격을 통해 멀리 있는 서로와 소통하기 시작했다.',
     '작업은 이 과정을 디지털 폰트에서 거꾸로 밟아 간다. 불러온 폰트는 자모나 알파벳, 숫자, 문장부호로 나뉘어 활자덱에 놓이고, 각 활자의 면에는 실제 금속활자처럼 좌우가 뒤집힌 글자가 새겨진다. 사용자는 활자를 하나씩 꺼내 들어 뒤집고, 종이에 눌러 찍는다. 찍힌 자국은 잉크가 고르게 묻지 않은 옛 인쇄본의 질감을 따르며, 되돌릴 수 없다.',
+    '번거로움이 무가치하냐고 묻는다면 나는 아니라고 믿고 싶을 뿐이다.',
     '활자의 면은 양각과 음각 가운데 고를 수 있다. 양각은 돋운 글자에 잉크를 묻혀 글자를 남기고, 음각은 바탕을 찍어 글자를 비워 낸다. 옛 인쇄에서 음각이 내용을 강조하는 데 쓰였듯, 여기서도 강조하려는 글자는 음각으로 바꾸어 찍는다.',
     '대기 화면은 같은 과정을 줄여 보여 준다. 좌우가 뒤집힌 활자가 먼저 놓이고, 하나씩 찍히며 읽을 수 있는 낱말 ‘활자’로 바뀐다. 다 찍은 종이는 실제 크기(mm)와 해상도를 지닌 PNG, SVG, PDF로 내보낼 수 있다.',
     '= 작업 | dezukalee',
@@ -920,6 +928,7 @@ const EXPLAIN_SRC = {
     'type is a web-based work that turns a digital font into a set of metal type, to be stamped letter by letter onto a sheet of paper on screen.',
     'Movable type separates writing into individual bodies. Cast to a common height and standard, each piece leaves the same shape wherever it is printed, and text once copied by hand could now be produced in quantity. Handwriting from many hands became a single standard anyone could read, and through it people began to communicate across distance.',
     'The work retraces this process from the digital font. A loaded font is divided into jamo or letters, numerals and punctuation and laid out in a type case; the face of each piece carries its letter in reverse, as on real metal type. The user picks up a piece, turns it over and presses it onto the paper. The impression follows the uneven inking of early printed books, and cannot be undone.',
+    'If asked whether such trouble is worthless, I can only say I want to believe it is not.',
     'Each face can be set in relief or intaglio. Relief inks the raised letter and leaves the letter; intaglio inks the ground and leaves the letter empty. As intaglio was used for emphasis in early printing, letters to be stressed are stamped in intaglio here.',
     'The waiting screen performs the same process in brief: reversed type is set first, then stamped one by one until it reads as a word, “type.” A finished sheet can be exported as PNG, SVG or PDF at its actual size in millimetres and resolution.',
     '= Work | dezukalee',
